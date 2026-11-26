@@ -593,7 +593,10 @@ const data = JSON.stringify(projects);
         // ── la gema: el raymarcher del home en un quad que mira a la cámara. Su entorno = la luz clave + las
         //    pantallas reales en su dirección real (con su física): al girar, los reflejos giran en la piedra. ──
         const gem = new THREE.Object3D(); scene.add(gem);
-        const wordTex = new THREE.CanvasTexture(document.createElement('canvas'));
+        // el lienzo del nombre nace con su tamaño final: si la fuente llega después del primer cuadro (red lenta / mobile),
+        // three ya reservó la textura con ese tamaño y cambiarlo después deja la gema sin BLOPA
+        const wordCv = document.createElement('canvas'); wordCv.width = 1024; wordCv.height = 384;
+        const wordTex = new THREE.CanvasTexture(wordCv);
         const qInv = new THREE.Quaternion();
         const gemU = { uInvM: { value: new THREE.Matrix4() }, uRot: { value: new THREE.Matrix3() }, uTint: { value: new THREE.Color(1, 1, 1) },
           uTintAmt: { value: 0 }, uS0: { value: null }, uS1: { value: null }, uS2: { value: null }, uS3: { value: null },
@@ -718,10 +721,10 @@ const data = JSON.stringify(projects);
         gemQuad.renderOrder = 5; scene.add(gemQuad);
         const rotM4 = new THREE.Matrix4();
         let wordReady = false;
-        const drawWord = () => { const c = document.createElement('canvas'); c.width = 1024; c.height = 384; const x = c.getContext('2d');
+        const drawWord = () => { const x = wordCv.getContext('2d'); x.clearRect(0, 0, 1024, 384);
           x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.letterSpacing = '8px';
           x.font = '400 300px "Bebas Neue", sans-serif'; x.fillText('BLOPA', 512, 200);
-          wordTex.image = c; wordTex.needsUpdate = true; wordReady = true; };
+          wordTex.needsUpdate = true; wordReady = true; };
         if (document.fonts && document.fonts.load) document.fonts.load('400 300px "Bebas Neue"').then(drawWord).catch(drawWord); else drawWord();
 
         // ── polvo en suspensión: aparece sólo en el haz de la clave (motas que la luz deja ver) ──
