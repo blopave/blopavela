@@ -1,0 +1,936 @@
+---
+// VERSIÓN «INFINITO» — Yayoi Kusama (Infinity Mirror Rooms: una sala espejada en piso, techo y paredes que multiplica la luz
+// hacia todos lados) + Jordan Cronenweth (Blade Runner: contraluz que corta el humo, varas, sombras hondas) + Jan Versweyveld
+// (caja negra pelada, la imagen viva adentro del dispositivo). Una sola idea: una caja de espejos. Adelante, la captura del
+// proyecto es una pantalla prendida, nítida. Atrás de ella está la fuente de luz, y alrededor la sala la desdobla en una red de
+// reflejos que se hunde hacia el centro (arriba, abajo, a los costados), cada uno más chico, más fuera de foco y más tomado por el
+// humo a contraluz. Los reflejos son la lista: el primero, el que asoma más cerca, ya es el proyecto que sigue.
+// BLOPA, grande, parado al borde de la caja, con su reflejo en el piso.
+// Entrada (≈1,3 s): se prende la luz de atrás, titila la pantalla y los reflejos se encienden hacia adentro.
+// Deslizar (o rueda, flechas, deslizar vertical) = avanzar por la sala: la pantalla pasa de largo, los reflejos se abren hacia
+// afuera y el siguiente proyecto llega desde el fondo; su color tiñe el contraluz. Tocar la pantalla abre el case: la captura se
+// agranda hasta llenar la caja y el case aparece encima (y al cerrar, vuelve a meterse en la pantalla).
+// Mobile: pantalla apaisada en la mitad baja, la red se ve sobre todo arriba y a los costados. Desktop: el mouse corre el punto de fuga.
+// Técnica: three.js con cámara ortográfica en píxeles; la perspectiva es analítica (escala 1/(1+r·G) hacia el punto de fuga),
+// reflejos fuera de pantalla o tapados no se dibujan (tope fijo de mallas), sin post-proceso. DPR ≤ 1,5 táctil / ≤ 2.
+// Historial ?p=<slug>. Sin JS / sin WebGL: lista legible.
+import { projects } from '../data/projects';
+
+const hue = (hex: string) => {
+  const n = parseInt(hex.slice(1), 16), r = (n >> 16) / 255, g = ((n >> 8) & 255) / 255, b = (n & 255) / 255;
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn;
+  if (!d) return 0;
+  let h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4;
+  h *= 60; if (h < 0) h += 360;
+  return h > 330 ? h - 360 : h;
+};
+const orden = [...projects].sort((a, b) => hue(a.accent) - hue(b.accent));
+const year = (e: string) => (e ? e.split('-')[0] : 'En curso');
+const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, category: p.category, ended: p.ended, accent: p.accent, url: p.url,
+  approach: p.approach, services: p.services, stack: p.stack })));
+---
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>blopa — Pablo Vela</title>
+    <meta name="robots" content="noindex" />
+    <meta name="description" content="blopa — Pablo Vela" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="preload" href="/fonts/bebas-neue-latin-400-normal.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="preload" href="/fonts/FragmentMono-Regular.woff2" as="font" type="font/woff2" crossorigin />
+    <script is:inline>(function(){var d=document.documentElement;d.classList.add('js');if(innerHeight>innerWidth||innerWidth<640)d.classList.add('port');})();</script>
+    <style is:global>
+      @font-face { font-family:'Satoshi'; src:url('/fonts/Satoshi-400.woff2') format('woff2'); font-weight:400; font-display:swap; }
+      @font-face { font-family:'Bebas Neue'; src:url('/fonts/bebas-neue-latin-400-normal.woff2') format('woff2'); font-weight:400; font-display:block; }
+      @font-face { font-family:'Fragment Mono'; src:url('/fonts/FragmentMono-Regular.woff2') format('woff2'); font-weight:400; font-display:swap; }
+      :root{ --bg:#07070a; --ink:#f2f3f5; --mid:#9c9ea7; --soft:#7b7d86; --hair:#22222a; --cy:#24e2e8; --rd:#ff3a54;
+        --display:'Bebas Neue',Impact,'Arial Narrow',sans-serif; --body:'Satoshi',-apple-system,sans-serif;
+        --mono:'Fragment Mono',ui-monospace,'SF Mono',Menlo,monospace; --ease:cubic-bezier(.22,1,.36,1); --gut:clamp(1rem,3vw,3rem);
+        --tb:56px; --acc:#fff }
+      html.port{--tb:calc(env(safe-area-inset-top,0px) + 52px)}
+      *{box-sizing:border-box;margin:0}
+      html,body{height:100%}
+      body{font-family:var(--body);background:var(--bg);color:var(--ink);overflow:hidden;-webkit-font-smoothing:antialiased;line-height:1.5;
+        overscroll-behavior:none;touch-action:manipulation}
+      html.port body{touch-action:none}
+      a{color:inherit;text-decoration:none}
+      :is(button,a):focus-visible{outline:1px solid var(--ink);outline-offset:4px;border-radius:2px}
+
+      .grain{position:fixed;inset:-60px;z-index:30;pointer-events:none;opacity:.06;mix-blend-mode:overlay;background-size:160px 160px;
+        animation:grain .8s steps(4) infinite}
+      @keyframes grain{0%{transform:translate(0,0)}25%{transform:translate(-23px,17px)}50%{transform:translate(31px,-9px)}75%{transform:translate(-11px,-29px)}100%{transform:translate(0,0)}}
+
+      /* el nombre real (lectores de pantalla / sin JS); con JS lo dibuja el escenario */
+      .hero{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+      .sab{position:fixed;left:0;bottom:0;width:0;height:env(safe-area-inset-bottom,0px);pointer-events:none;visibility:hidden}
+
+      /* ── barra superior ── */
+      .nav{position:fixed;top:0;left:0;right:0;z-index:12;height:var(--tb);display:flex;align-items:center;gap:1rem;
+        padding:env(safe-area-inset-top,0px) var(--gut) 0;font-family:var(--mono);font-size:.75rem;letter-spacing:.06em;color:var(--mid)}
+      body.in-case .nav{background:var(--bg);transition:background-color .3s var(--ease) .4s}
+      .nav__who{color:var(--ink);white-space:nowrap;animation:up .6s var(--ease) .2s both}
+      body.in-case .nav__who{display:none}
+      .nav__mail{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;white-space:nowrap;transition:color .25s;animation:up .6s var(--ease) .3s both}
+      .nav__mail:hover{color:var(--ink)}
+      .nav__back{appearance:none;background:none;border:1px solid var(--hair);border-radius:999px;color:var(--mid);cursor:pointer;font:inherit;
+        font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;padding:0 1.1rem;min-height:44px;display:none;transition:color .25s,border-color .25s}
+      .nav__back:hover{color:var(--ink);border-color:var(--soft)}
+      .nav__back:focus-visible{border-radius:999px}
+      body.in-case .nav__back{display:inline-flex;align-items:center}
+      @keyframes up{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+      /* ── el escenario (WebGL) ── */
+      .stage{position:fixed;inset:0;z-index:3;width:100%;height:100%;display:block;cursor:grab;touch-action:none;-webkit-tap-highlight-color:transparent}
+      .stage.over{cursor:pointer}
+      .stage.drag{cursor:grabbing}
+
+      /* el sobretítulo: el proyecto que está en la pantalla de adelante */
+      .lab{position:fixed;z-index:5;left:0;top:0;pointer-events:none;opacity:0;transition:opacity .5s var(--ease)}
+      body.ready .lab{opacity:1}
+      body.in-case .lab{opacity:0}
+      .lab__in{transition:opacity .16s,filter .16s}
+      .lab.swap .lab__in{opacity:0;filter:blur(3px)}
+      .lab__cat{font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mid);white-space:nowrap}
+      .lab__name{font-family:var(--display);font-weight:400;line-height:.9;color:#fff;white-space:nowrap;font-size:clamp(3.4rem,5.2vw,5.4rem);margin-top:.35rem;
+        text-shadow:0 0 1px var(--acc),0 0 22px color-mix(in srgb,var(--acc) 55%,transparent)}
+      html.port .lab{text-align:center;width:100%}
+      html.port .lab__name{font-size:clamp(2.2rem,10.5vw,2.9rem);margin-top:.15rem}
+
+      /* los proyectos: una pantalla chica por proyecto (blanco táctil 44px). En vertical se navega deslizando: quedan para teclado/lector */
+      .dots{position:fixed;z-index:6;left:0;top:0;display:flex;gap:2px;opacity:0;transition:opacity .5s var(--ease)}
+      body.ready .dots{opacity:1}
+      body.in-case .dots{opacity:0;pointer-events:none}
+      .dot{appearance:none;background:none;border:0;padding:0;cursor:pointer;width:44px;height:44px;position:relative;-webkit-tap-highlight-color:transparent}
+      .dot::before{content:"";position:absolute;left:50%;top:50%;width:18px;height:11px;margin:-5.5px 0 0 -9px;border-radius:1px;
+        background:var(--c);opacity:.28;transition:opacity .3s,box-shadow .3s,transform .4s var(--ease)}
+      .dot:hover::before{opacity:.8}
+      .dot[aria-current="true"]::before{opacity:1;transform:scale(1.15);box-shadow:0 0 0 1px rgba(255,255,255,.7),0 0 12px 2px var(--c)}
+      .dot:focus-visible{outline:none}
+      .dot:focus-visible::before{outline:1px solid var(--ink);outline-offset:6px}
+      html.port .dots{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+
+      /* ── leyenda de uso ── */
+      .hint{position:fixed;left:var(--gut);right:var(--gut);bottom:calc(env(safe-area-inset-bottom,0px) + 14px);z-index:6;display:flex;align-items:center;gap:.7rem;
+        justify-content:center;font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mid);pointer-events:none;opacity:0;
+        transition:opacity .5s var(--ease);min-height:24px}
+      body.ready .hint.on{opacity:1}
+      body.in-case .hint{opacity:0!important}
+      .hint.swap .hint__t{opacity:0}
+      .hint__t{transition:opacity .2s var(--ease)}
+      .hint__g{position:relative;flex:none;width:14px;height:14px}
+      .hint__g::before{content:"";position:absolute;inset:0;border:1px solid currentColor;border-radius:50%;opacity:.45}
+      .hint__g::after{content:"";position:absolute;left:4px;top:4px;width:6px;height:6px;border-radius:50%;background:currentColor;animation:tap 1.6s var(--ease) infinite}
+      .hint[data-g="h"] .hint__g{width:22px;height:8px}
+      .hint[data-g="h"] .hint__g::before{border-radius:999px}
+      .hint[data-g="h"] .hint__g::after{left:1px;top:1px;animation:railh 1.8s var(--ease) infinite}
+      @keyframes tap{0%,100%{transform:scale(.6);opacity:.5}45%{transform:scale(1);opacity:1}}
+      @keyframes railh{0%,100%{transform:translateX(0)}50%{transform:translateX(14px)}}
+
+      /* ── el case ── */
+      /* la captura que sale de la pantalla y llena la caja al abrir el case (y vuelve al cerrar) */
+      .shot{position:fixed;left:0;top:0;z-index:9;pointer-events:none;overflow:hidden;display:none;
+        box-shadow:0 0 0 1px rgba(255,255,255,.12),0 0 40px 6px color-mix(in srgb,var(--acc) 45%,transparent)}
+      .shot img{width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block;filter:saturate(1.1) brightness(.93)}
+      .kase{position:fixed;inset:0;z-index:10;background:var(--bg);overflow-y:auto;overscroll-behavior:contain;visibility:hidden;touch-action:pan-y;--acc:#fff}
+      body.in-case .kase{visibility:visible}
+      .kase__in{min-height:100%;display:grid;grid-template-columns:minmax(18rem,25rem) minmax(0,1fr);gap:clamp(2rem,5vw,5rem);
+        padding:var(--tb) 0 0 var(--gut);transition:opacity .18s}
+      .kase.swap .kase__in{opacity:0}
+      .kase__txt{align-self:center;padding:2.5rem 0}
+      .kase__txt>*{opacity:0;transform:translateY(10px);transition:opacity .5s var(--ease),transform .7s var(--ease)}
+      body.case-in .kase__txt>*{opacity:1;transform:none}
+      body.case-in .kase__txt>:nth-child(2){transition-delay:.05s} body.case-in .kase__txt>:nth-child(3){transition-delay:.1s}
+      body.case-in .kase__txt>:nth-child(4){transition-delay:.15s} body.case-in .kase__txt>:nth-child(5){transition-delay:.2s} body.case-in .kase__txt>:nth-child(6){transition-delay:.25s}
+      /* las pantallas en miniatura: una por proyecto, la abierta encendida */
+      .huella{display:flex;align-items:stretch;gap:2px;margin:0 0 1.3rem;height:44px}
+      .huella button{appearance:none;border:0;background:none;cursor:pointer;width:40px;padding:0;position:relative}
+      .huella button::before{content:"";position:absolute;left:50%;top:50%;width:18px;height:11px;margin:-5.5px 0 0 -9px;border-radius:1px;background:var(--c);opacity:.26;transition:opacity .3s,box-shadow .3s}
+      .huella button[aria-current="true"]::before{opacity:1;box-shadow:0 0 0 1px rgba(255,255,255,.7),0 0 12px 2px var(--c)}
+      .huella button:hover::before{opacity:.7}
+      .kase__eye{font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mid)}
+      .kase__eye b{font-weight:400;color:var(--ink)}
+      .kase__name{font-family:var(--display);font-weight:400;font-size:clamp(3.2rem,6vw,5.6rem);line-height:.88;margin:.4rem 0 1.1rem;color:#fff;
+        text-shadow:0 0 1px var(--acc),0 0 22px color-mix(in srgb,var(--acc) 55%,transparent)}
+      .kase__app{color:#c9cbd2;font-size:.98rem;line-height:1.58;max-width:36ch}
+      .cred{display:grid;grid-template-columns:5.5rem 1fr;margin-top:1.6rem;border-top:1px solid var(--hair)}
+      .cred dt,.cred dd{margin:0;padding:.6rem 0;border-bottom:1px solid var(--hair)}
+      .cred dt{font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--soft);padding-top:.72rem}
+      .cred dd{font-size:.88rem} .cred dd.soft{color:var(--mid)}
+      .kase__acts{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap;margin-top:1.6rem}
+      .kase__live{display:inline-flex;align-items:center;min-height:44px;font-family:var(--mono);font-size:.75rem;letter-spacing:.08em;text-transform:uppercase;
+        border-bottom:1px solid rgba(242,243,245,.35);transition:border-color .25s}
+      .kase__live:hover{border-color:var(--ink)}
+      .kase__next{appearance:none;background:none;border:0;cursor:pointer;color:var(--mid);font-family:var(--mono);font-size:.75rem;letter-spacing:.08em;
+        text-transform:uppercase;min-height:44px;padding:0;transition:color .25s}
+      .kase__next b{font-weight:400;color:var(--ink)} .kase__next:hover{color:var(--ink)}
+      /* el escenario del case: la caja negra, la pantalla contraluz del color del proyecto */
+      .kase__stage{position:relative;display:flex;align-items:center;justify-content:center;padding:clamp(1.5rem,3.5vw,3.5rem);min-height:calc(100vh - var(--tb));overflow:hidden;
+        background:radial-gradient(60% 55% at 50% 50%,color-mix(in srgb,var(--acc) 22%,transparent),transparent 100%),#0a0a0e}
+      .kase__media{position:relative;margin:0;width:100%;aspect-ratio:16/10;max-height:calc(100vh - var(--tb) - 7rem);background:#000;border-radius:3px;
+        box-shadow:0 0 0 1px rgba(255,255,255,.55),0 0 6px 1px color-mix(in srgb,var(--acc) 80%,#fff),0 0 34px 6px color-mix(in srgb,var(--acc) 55%,transparent),
+          0 0 140px 30px color-mix(in srgb,var(--acc) 22%,transparent);
+        opacity:0;transform:scale(.97);transition:opacity .6s var(--ease) .25s,transform .9s var(--ease) .25s}
+      body.case-in .kase__media{opacity:1;transform:none}
+      .kase__media video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 0;display:block;background:#000;border-radius:3px}
+      .cbar{display:none}
+
+      html.port .kase__in{grid-template-columns:1fr;gap:0;padding:var(--tb) 0 calc(56px + env(safe-area-inset-bottom,0px))}
+      html.port .kase__txt{padding:1.6rem var(--gut) 2rem}
+      html.port .kase__name{font-size:clamp(3.2rem,15vw,4.8rem)}
+      html.port .kase__app{font-size:.94rem;max-width:none}
+      html.port .kase__stage{min-height:0;padding:2.4rem var(--gut)}
+      html.port .kase__media{aspect-ratio:720/1558;width:min(100%,21rem);max-height:none}
+      html.port .kase__acts{display:none}
+      html.port body.in-case .cbar{display:flex}
+      .cbar{position:fixed;left:0;right:0;bottom:0;z-index:13;gap:1px;background:var(--hair);padding-bottom:env(safe-area-inset-bottom,0px);
+        opacity:0;animation:fade .4s var(--ease) .5s forwards}
+      @keyframes fade{to{opacity:1}}
+      .cbar>*{flex:1;display:flex;align-items:center;justify-content:center;min-height:56px;background:rgba(7,7,10,.97);font-family:var(--mono);font-size:.75rem;
+        letter-spacing:.08em;text-transform:uppercase;color:var(--ink);border:0;appearance:none;cursor:pointer}
+      .cbar__live{flex:0 0 auto;padding:0 1.2rem}
+      .cbar__next{color:var(--mid);white-space:nowrap;min-width:0;padding:0 .9rem;font-size:.6875rem;letter-spacing:.05em}
+      .cbar__next b{font-weight:400;color:var(--ink);margin:0 .4em;min-width:0;overflow:hidden;text-overflow:ellipsis}
+
+      /* ── sin JS o si algo falla: lista legible con links ── */
+      .plain{display:none}
+      html:not(.js) body,html.fail body{overflow:auto;touch-action:auto}
+      html:not(.js) .plain,html.fail .plain{display:block;position:relative;z-index:5;padding:2rem var(--gut) 4rem;max-width:48rem}
+      html:not(.js) :is(.stage,.lab,.dots,.hint,.kase,.shot,.cbar),html.fail :is(.stage,.lab,.dots,.hint,.kase,.shot,.cbar){display:none!important}
+      html:not(.js) .hero,html.fail .hero{position:relative;width:auto;height:auto;overflow:visible;clip-path:none;padding:calc(var(--tb) + 2rem) var(--gut) 0;
+        font-family:var(--display);font-weight:400;line-height:.8;font-size:min(30vw,12rem);color:#fff;text-shadow:0 0 6px rgba(255,255,255,.5),0 0 30px rgba(255,255,255,.25)}
+      html:not(.js) .nav,html.fail .nav{position:absolute}
+      .plain li{list-style:none;padding:1.1rem 0;border-bottom:1px solid var(--hair)}
+      .plain ul{padding:0}
+      .plain h2{font-family:var(--display);font-weight:400;font-size:clamp(2rem,6vw,3.2rem);line-height:1;color:var(--acc)}
+      .plain p{color:var(--mid);font-size:.92rem;margin-top:.35rem}
+      .plain span{font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--soft)}
+
+      @media (prefers-reduced-motion:reduce){
+        *,*::before,*::after{transition:none!important;animation:none!important}
+        .cbar{opacity:1}
+      }
+    </style>
+  </head>
+  <body>
+    <div class="grain" data-grain aria-hidden="true"></div>
+    <div class="sab" data-sab aria-hidden="true"></div>
+
+    <h1 class="hero" data-word>BLOPA</h1>
+
+    <nav class="nav" aria-label="Contacto">
+      <span class="nav__who">Pablo Vela</span>
+      <button type="button" class="nav__back" data-back>‹ Proyectos</button>
+      <a class="nav__mail" href="mailto:blopave@pm.me">blopave@pm.me ↗</a>
+    </nav>
+
+    <main>
+      <canvas class="stage" data-stage aria-hidden="true"></canvas>
+      <div class="lab" data-lab aria-hidden="true"><div class="lab__in"><p class="lab__cat" data-lcat></p><p class="lab__name" data-lname></p></div></div>
+      <nav class="dots" aria-label="Proyectos" data-band>
+        {orden.map((p) => (
+          <button type="button" class="dot" data-slot style={`--c:${p.accent}`} aria-label={`${p.name} — ${p.category}, ${year(p.ended)}. Abrir proyecto`}></button>
+        ))}
+      </nav>
+
+      <div class="shot" data-shot aria-hidden="true"><img alt="" decoding="async" /></div>
+      <section class="kase" data-case role="dialog" aria-modal="true" aria-labelledby="kase-name" inert>
+        <div class="kase__in">
+          <div class="kase__txt">
+            <div class="huella" data-huella role="group" aria-label="Proyectos">
+              {orden.map((p) => (<button type="button" style={`--c:${p.accent}`} aria-label={p.name}></button>))}
+            </div>
+            <p class="kase__eye" data-eye></p>
+            <h2 class="kase__name" id="kase-name" data-name></h2>
+            <p class="kase__app" data-app></p>
+            <dl class="cred">
+              <dt>Servicios</dt><dd data-services></dd>
+              <dt>Stack</dt><dd class="soft" data-stack></dd>
+            </dl>
+            <div class="kase__acts">
+              <a class="kase__live" data-live target="_blank" rel="noopener">Ver en vivo ↗</a>
+              <button type="button" class="kase__next" data-next>Siguiente <b data-next-name></b> →</button>
+            </div>
+          </div>
+          <div class="kase__stage">
+            <figure class="kase__media"><video data-kvid muted loop playsinline preload="none" aria-label="Video del sitio"></video></figure>
+          </div>
+        </div>
+      </section>
+      <div class="cbar" data-cbar inert>
+        <a class="cbar__live" data-live2 target="_blank" rel="noopener">Ver en vivo ↗</a>
+        <button type="button" class="cbar__next" data-next2>Siguiente <b data-next-name2></b> →</button>
+      </div>
+
+      <section class="plain" aria-label="Proyectos (lista)">
+        <ul>
+          {orden.map((p) => (
+            <li style={`--acc:${p.accent}`}><span>{p.category} · {year(p.ended)}</span><h2>{p.url ? <a href={p.url}>{p.name} ↗</a> : p.name}</h2><p>{p.approach}</p></li>
+          ))}
+        </ul>
+      </section>
+    </main>
+
+    <p class="hint" data-hint aria-hidden="true"><span class="hint__g"></span><span class="hint__t" data-hint-t></span></p>
+    <script type="application/json" id="infinito-data" set:html={data}></script>
+
+    <script>
+      import { WebGLRenderer, Scene, OrthographicCamera, Mesh, PlaneGeometry, Vector2, Vector3, Vector4,
+        ShaderMaterial, CanvasTexture, TextureLoader, AdditiveBlending, CustomBlending, OneFactor, OneMinusSrcAlphaFactor,
+        LinearFilter, LinearSRGBColorSpace } from 'three';
+      const root = document.documentElement, body = document.body;
+      try {
+        const P = JSON.parse(document.getElementById('infinito-data').textContent);
+        const N = P.length;
+        const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const coarse = matchMedia('(pointer: coarse)').matches;
+        const FRAMED = (() => { try { return window.self !== window.top; } catch { return true; } })();
+        const q = (s) => document.querySelector(s);
+        const hintEl = q('[data-hint]'), navEl = q('.nav'), bandEl = q('[data-band]'), canvas = q('[data-stage]');
+        const labEl = q('[data-lab]'), lCat = q('[data-lcat]'), lName = q('[data-lname]');
+        const slots = Array.from(document.querySelectorAll('[data-slot]'));
+        const caseEl = q('[data-case]'), shot = q('[data-shot]'), shotImg = q('[data-shot] img'), cbar = q('[data-cbar]'), backEl = q('[data-back]');
+        const huella = Array.from(document.querySelectorAll('[data-huella] button'));
+        const kvid = q('[data-kvid]');
+        const year = (e) => (e ? e.split('-')[0] : 'En curso');
+        const KIND = { pulz: 'Producto propio', basslayer: 'Producto propio' };
+        const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+        const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+        const hsh = (n) => { const x = Math.sin(n * 127.1) * 43758.5453; return x - Math.floor(x); };
+        const rgb = (h) => { const n = parseInt(h.slice(1), 16); return [(n >> 16) / 255, ((n >> 8) & 255) / 255, (n & 255) / 255]; };
+        const ACC = P.map((p) => rgb(p.accent));
+
+        // ── grano ──
+        (() => { const g = document.createElement('canvas'); g.width = g.height = 160; const gx = g.getContext('2d'); if (!gx) return;
+          const im = gx.createImageData(160, 160); for (let i = 0; i < im.data.length; i += 4) { const v = Math.random() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = v; im.data[i + 3] = 255; }
+          gx.putImageData(im, 0, 0); q('[data-grain]').style.backgroundImage = `url(${g.toDataURL()})`; })();
+
+        // ════════════ three.js: todo en píxeles de pantalla (cámara ortográfica); la perspectiva la hacemos a mano ════════════
+        const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: false, powerPreference: 'high-performance' });
+        renderer.outputColorSpace = LinearSRGBColorSpace;
+        renderer.autoClear = false;
+        renderer.setClearColor(0x050507, 1);
+        const DPR = Math.min(coarse ? 1.5 : 2, devicePixelRatio || 1);   // táctil: el humo a pantalla completa pesa
+        renderer.setPixelRatio(DPR);
+        const cam = new OrthographicCamera(-1, 1, 1, -1, -10, 10);
+        const scene = new Scene();
+        const bgScene = new Scene(), bgCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
+
+        // uniformes compartidos (mismo objeto en todos los materiales)
+        const U = { uAcc: { value: new Vector3(1, 1, 1) }, uT: { value: 0 }, uPow: { value: 0 }, uFlare: { value: 0 } };
+        const VS = `
+          varying vec2 vUv; varying float vWY;
+          void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vWY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`;
+        const SDB = `float sdb(vec2 p, vec2 b, float r){ vec2 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, q.y), 0.) - r; }`;
+        // la captura, para que se lea: color propio, contraste, y las altas comprimidas (una pantalla, no una caja de luz)
+        const PIC = `
+          vec3 pic(sampler2D t, vec2 uv){
+            vec3 c = texture2D(t, uv).rgb;
+            float l = dot(c, vec3(.299, .587, .114));
+            c = mix(vec3(l), c, 1.12);
+            return c / (1. + c * .7) * 1.5;
+          }`;
+        // cada celda: r = profundidad (0 adelante; >0 reflejos; <0 la que ya pasó de largo), su color, su encendido
+        const cellU = () => ({ uR: { value: 0 }, uS: { value: 1 }, uLit: { value: 0 }, uImg: { value: 0 }, uA: { value: 1 },
+          uC: { value: new Vector3(1, 1, 1) }, uSz: { value: new Vector2(100, 60) }, uQ: { value: new Vector2(100, 60) },
+          uTex: { value: null }, uHas: { value: 0 }, uFit: { value: new Vector4(1, 1, 0, 0) } });
+        const PRE = { transparent: true, depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor };
+        const ADD = { transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending };
+        const CELL_H = `
+          uniform vec3 uAcc, uC; uniform float uT, uPow, uFlare, uR, uS, uLit, uImg, uA, uHas; uniform vec2 uSz, uQ; uniform vec4 uFit; uniform sampler2D uTex;
+          varying vec2 vUv;`;
+
+        // la pantalla: la captura prendida; cuanto más honda, más apagada y más tomada por el humo de su propia luz
+        const panelMat = () => new ShaderMaterial({ uniforms: { ...U, ...cellU() }, vertexShader: VS, ...PRE,
+          fragmentShader: CELL_H + SDB + PIC + `
+            void main(){
+              vec2 p = (vUv - .5) * uSz;
+              float r = max(uR, 0.);
+              // foco: la de adelante, nítida; los reflejos, cada vez más fuera de foco (bordes blandos)
+              float fe = .5 + r * 3.2;
+              float d = sdb(p, uSz * .5, 2.5 * uS + .5 + r * 1.5);
+              float cov = smoothstep(fe, -fe, d);
+              vec3 c = mix(uC * .04, pic(uTex, vUv * uFit.xy + uFit.zw), uHas * uImg);
+              // el canto del vidrio, apenas en sombra: el contraluz lo recorta
+              c *= mix(.7, 1., smoothstep(0., .03, -d / uSz.y));
+              // profundidad: los reflejos se apagan hacia siluetas contra el contraluz; el humo les come el contraste
+              // (Cronenweth: lo lejano no se oscurece, se pierde en el humo iluminado de atrás)
+              vec3 haze = mix(uC, vec3(1.), .45) * .2;
+              c = mix(c, haze, clamp((1. - exp(-r * .6)) * .9 + smoothstep(1.6, 3.6, r) * .4, 0., 1.)) * exp(-r * .3);
+              c *= uLit * (1. + uFlare * .08 * step(abs(uR), .5));
+              float a = cov * uA * smoothstep(0., .25, uLit);
+              gl_FragColor = vec4(c * a, a);
+            }`,
+        });
+
+        // el contraluz: lo que se escapa por los bordes de cada pantalla y se abre en el humo (aditivo)
+        const HM = 170;   // margen del halo, en px a profundidad 0
+        const haloMat = () => new ShaderMaterial({ uniforms: { ...U, ...cellU() }, vertexShader: VS, ...ADD,
+          fragmentShader: CELL_H + SDB + `
+            float hn(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+              return mix(mix(hn(i), hn(i + vec2(1, 0)), f.x), mix(hn(i + vec2(0, 1)), hn(i + vec2(1, 1)), f.x), f.y); }
+            void main(){
+              vec2 p = (vUv - .5) * uQ;
+              float r = max(uR, 0.), sf = 1. + r * 2.2;   // fuera de foco: el filo se abre y baja
+              float d = sdb(p, uSz * .5, 2.5 * uS) / uS, dd = max(d, 0.);
+              float hz = .7 + .6 * vn(p / uS * .012 + vec2(uT * .05, uR * 3.1 - uT * .03));
+              vec3 w = mix(uC, vec3(1.), .45);
+              vec3 g = (w * exp(-dd / (1.6 * sf)) * .1 + uC * exp(-dd / (7. * sf)) * .22) * exp(-r * 1.4)
+                + uC * (exp(-dd / 30.) * .2 + exp(-dd / 100.) * .12) * hz * exp(-r * .5);
+              g *= smoothstep(${HM}., ${HM * .5}., d) * uLit * uA * exp(-max(uR, 0.) * .2) * (1. + uFlare * .6);
+              gl_FragColor = vec4(g, 1.);
+            }`,
+        });
+
+        // los reflejos de la sala: la pantalla desdoblada en piso, techo y paredes. Bordes perdidos (fuera de foco) y hundidos en el
+        // humo según lo lejos que estén (profundidad + rebotes); dejan escapar su luz alrededor
+        const ghostMat = () => new ShaderMaterial({ uniforms: { ...U, ...cellU(), uPath: { value: 1 }, uDim: { value: 1 } }, vertexShader: VS, ...PRE,
+          fragmentShader: CELL_H + SDB + PIC + `
+            uniform float uPath, uDim;
+            void main(){
+              vec2 p = (vUv - .5) * uQ;
+              float r = max(uR, 0.);
+              float fe = uSz.y * (.035 + .05 * uPath + .045 * r) + .8;
+              float d = sdb(p, uSz * .5 - fe * .4, fe);
+              float cov = smoothstep(fe, -fe, d);
+              vec3 c = mix(uC * .05, pic(uTex, clamp(p / uSz + .5, 0., 1.) * uFit.xy + uFit.zw), uHas * uImg);
+              float k = 1. - exp(-(r * .42 + uPath * .3));
+              vec3 haze = mix(uC, vec3(1.), .35) * .2;
+              c = mix(c, haze, k * .8) * uDim * uLit;
+              vec3 glow = mix(uC, vec3(1.), .3) * exp(-max(d, 0.) / (fe * 1.6 + 6.)) * .16 * uDim * uLit;
+              float a = cov * uA * smoothstep(0., .3, uLit);   // apagado, el reflejo no existe (no queda un rectángulo negro)
+              gl_FragColor = vec4(c * a + glow * (1. - cov) * uA, a);
+            }`,
+        });
+
+        // BLOPA: letras de luz blanca paradas al borde de la caja; el pie tomado por el charco de color; y su reflejo en el piso
+        const blopaMat = (mirror) => new ShaderMaterial({
+          uniforms: { uAcc: U.uAcc, uMirror: { value: mirror }, uS: { value: null }, uG: { value: null }, uCap: { value: new Vector2(0, 1) },
+            uFloor: { value: 0 }, uFall: { value: 100 } },
+          vertexShader: VS, ...PRE,
+          fragmentShader: `
+            uniform sampler2D uS, uG; uniform vec3 uAcc; uniform vec2 uCap; uniform float uMirror, uFloor, uFall;
+            varying vec2 vUv; varying float vWY;
+            void main(){
+              float a = texture2D(uS, vUv).a, g = texture2D(uG, vUv).a;
+              float h = clamp((vUv.y - uCap.x) / (uCap.y - uCap.x), 0., 1.);
+              vec3 face = mix(mix(vec3(.95), uAcc, .5), vec3(.97, .975, .99), smoothstep(0., .55, h)) * mix(.8, 1.04, h);
+              vec3 halo = mix(uAcc, vec3(1.), .3) * g * .42;
+              float m = uMirror > .5 ? .24 * exp(-max(0., uFloor - vWY) / uFall) : 1.;
+              gl_FragColor = vec4((face * a + halo * (1. - a)) * m, a * m);
+            }`,
+        });
+
+        // fondo: la caja negra con humo; al fondo del túnel, la fuente del contraluz y sus varas cortando la niebla
+        const bgU = { uRes: { value: new Vector2(1, 1) }, uDpr: { value: DPR }, uVP: { value: new Vector2() }, uSrc: { value: 0 } };
+        const bgMat = new ShaderMaterial({
+          uniforms: { ...U, ...bgU }, depthTest: false, depthWrite: false,
+          vertexShader: `void main(){ gl_Position = vec4(position.xy, 0., 1.); }`,
+          fragmentShader: `
+            uniform vec3 uAcc; uniform float uT, uFlare, uDpr, uSrc; uniform vec2 uRes, uVP;
+            float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+              return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+            void main(){
+              vec2 p = gl_FragCoord.xy / uDpr;
+              float hz = .55 + .55 * vn(p * .0045 + vec2(uT * .03, -uT * .016)) + .3 * vn(p * .012 - vec2(uT * .045, 0.)) - .2;
+              vec3 col = vec3(.02, .02, .028);
+              vec2 v = p - uVP; float dist = length(v), R = uRes.y;
+              vec3 lc = mix(uAcc, vec3(1.), .4);
+              // la fuente, al fondo
+              float src = exp(-dist / (R * .022)) * .7 + exp(-dist / (R * .09)) * .3 + exp(-dist / (R * .38)) * .1;
+              // varas: luz que viene de atrás y corta el humo (ruido sobre la dirección, sin costura)
+              vec2 dir = v / max(dist, 1.);
+              float ray = vn(dir * 2.6 + vec2(uT * .05, 7.)) * vn(dir * 6.1 - vec2(3., uT * .07));
+              ray = smoothstep(.12, .7, ray) * exp(-dist / (R * .55)) * smoothstep(R * .03, R * .16, dist);
+              col += lc * (src * (.65 + .35 * hz) * (1. + uFlare * .45) + ray * .13 * hz) * uSrc;
+              // el piso mojado: la fuente se estira hacia el frente, apenas
+              vec2 sv = v / vec2(R * .05, R * .42);
+              col += lc * exp(-dot(sv, sv)) * .06 * step(p.y, uVP.y) * uSrc * hz;
+              col += uAcc * .012 * hz * uSrc;
+              vec2 vq = (p / uRes - .5) * vec2(1., 1.1);
+              col *= 1. - .6 * dot(vq, vq) * 1.6;
+              col += (h2(p + fract(uT) * 91.) - .5) * .012;
+              gl_FragColor = vec4(max(col, 0.), 1.);
+            }`,
+        });
+        bgScene.add(new Mesh(new PlaneGeometry(2, 2), bgMat));
+        // el humo iluminado de atrás, entre los reflejos y la pantalla: los hunde (no a la de adelante, que va encima)
+        const fogMat = new ShaderMaterial({ uniforms: { ...U, ...bgU }, vertexShader: VS, ...ADD,
+          fragmentShader: `
+            uniform vec3 uAcc; uniform float uT, uDpr, uSrc; uniform vec2 uRes, uVP;
+            float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+              return mix(mix(h2(i), h2(i + vec2(1, 0)), f.x), mix(h2(i + vec2(0, 1)), h2(i + vec2(1, 1)), f.x), f.y); }
+            void main(){
+              vec2 p = gl_FragCoord.xy / uDpr, v = p - uVP; float dist = length(v), R = uRes.y;
+              float hz = .5 + .7 * vn(p * .006 + vec2(-uT * .04, uT * .02)) * vn(p * .013 + vec2(uT * .03, 5.));
+              vec2 dir = v / max(dist, 1.);
+              float ray = vn(dir * 2.6 + vec2(uT * .05, 7.)) * vn(dir * 6.1 - vec2(3., uT * .07));
+              ray = smoothstep(.2, .75, ray) * exp(-dist / (R * .45));
+              vec3 lc = mix(uAcc, vec3(1.), .35);
+              float g = exp(-dist / (R * .2)) * .13 + exp(-dist / (R * .55)) * .05;
+              gl_FragColor = vec4(lc * (g * hz + ray * .07 * hz) * uSrc, 1.);
+            }`,
+        });
+        const fog = new Mesh(new PlaneGeometry(1, 1), fogMat); fog.renderOrder = -4; scene.add(fog);
+
+        // el eje: la pantalla de adelante (y las que vienen detrás, tapadas hasta que les toca). Pozo fijo de mallas.
+        const K = 5, RMAX = 3.2, G = 1.1, RPASS = -.5;
+        const quad = new PlaneGeometry(1, 1);
+        const cells = Array.from({ length: K }, () => {
+          const c = { halo: new Mesh(quad, haloMat()), panel: new Mesh(quad, panelMat()) };
+          scene.add(c.halo, c.panel); return c; });
+        // la red de reflejos de la sala: tope fijo; los que caen fuera de pantalla o detrás de la pantalla no se dibujan
+        const GN = 48, GR = 5.4, GI = 1;
+        const ghosts = Array.from({ length: GN }, () => { const m = new Mesh(quad, ghostMat()); m.visible = false; scene.add(m); return m; });
+        const blopa = new Mesh(quad, blopaMat(0)); blopa.renderOrder = 1e4 + 1;
+        const blopaR = new Mesh(quad, blopaMat(1)); blopaR.renderOrder = 1e4;
+        scene.add(blopaR, blopa);
+
+        // ── texturas: capturas (una por proyecto; la de escritorio: la pantalla es apaisada también en el teléfono) y BLOPA ──
+        const loader = new TextureLoader();
+        const tex = P.map(() => null);
+        let port = false;
+        const loadPoster = (i) => { loader.load('/img/poster/' + P[i].slug + '.jpg', (t) => { t.minFilter = LinearFilter; t.generateMipmaps = false; tex[i] = t; },
+          undefined, () => {}); };
+        const FONT = (fs) => `400 ${fs}px "Bebas Neue", Impact, sans-serif`;
+        let sTex = null, gTex = null;
+        const drawBlopa = (fs, ls) => {
+          const m = document.createElement('canvas').getContext('2d'); m.font = FONT(fs);
+          const chars = [...'BLOPA']; let x = 0; const xs = [];
+          for (const c of chars) { xs.push(x); x += m.measureText(c).width + fs * ls; }
+          const tw = x - fs * ls, capH = (m.measureText('B').actualBoundingBoxAscent || fs * .7);
+          const pad = Math.ceil(fs * .32), cw = tw + pad * 2, ch = capH + pad * 2, k = DPR;
+          const draw = (glow) => { const cv = document.createElement('canvas'); cv.width = Math.ceil(cw * k); cv.height = Math.ceil(ch * k);
+            const g = cv.getContext('2d'); g.setTransform(k, 0, 0, k, 0, 0); g.font = FONT(fs); g.fillStyle = '#fff'; g.textBaseline = 'alphabetic';
+            if (glow) { g.shadowColor = '#fff'; g.shadowBlur = fs * .26 * k; g.shadowOffsetX = 9000 * k; chars.forEach((c, i) => g.fillText(c, pad + xs[i] - 9000, pad + capH)); }
+            else chars.forEach((c, i) => g.fillText(c, pad + xs[i], pad + capH));
+            const t = new CanvasTexture(cv); t.minFilter = LinearFilter; t.generateMipmaps = false; return t; };
+          // canvas nuevo a su tamaño final en cada layout (cambiarle el tamaño a una textura ya subida la deja en blanco)
+          if (sTex) sTex.dispose(); if (gTex) gTex.dispose();
+          sTex = draw(false); gTex = draw(true);
+          for (const b of [blopa, blopaR]) { b.material.uniforms.uS.value = sTex; b.material.uniforms.uG.value = gTex; }
+          return { tw, capH, pad, cw, ch };
+        };
+
+        // ════════════ geometría ════════════
+        let W = 0, H = 0, TB = 56, SAB = 0;
+        // en px de pantalla (y hacia abajo): la pantalla de adelante (centro, tamaño) y el punto de fuga
+        const L = { cx: 0, cy: 0, pw: 160, ph: 100, vx: 0, vy: 0, wb: 200, hb: 130 };   // wb/hb: paso de la red (ancho y alto de la caja)
+        const vp = { x: 0, y: 0 };   // punto de fuga vivo (con el corrimiento del mouse)
+        const wx = (x) => x - W / 2, wy = (y) => H / 2 - y;
+        // la celda a profundidad r: escala y rectángulo en pantalla
+        const cellAt = (r, i = 0, j = 0) => { const s = 1 / (1 + r * G);
+          return { s, x: vp.x + (L.cx - vp.x + i * L.wb) * s, y: vp.y + (L.cy - vp.y + j * L.hb) * s, w: L.pw * s, h: L.ph * s }; };
+
+        const layout = () => {
+          W = innerWidth; H = innerHeight; port = H > W || W < 640; root.classList.toggle('port', port);
+          TB = navEl.getBoundingClientRect().height || 56;
+          SAB = q('[data-sab]').getBoundingClientRect().height || 0;
+          renderer.setSize(W, H, false);
+          cam.left = -W / 2; cam.right = W / 2; cam.top = H / 2; cam.bottom = -H / 2; cam.updateProjectionMatrix();
+          const meas = document.createElement('canvas').getContext('2d'); meas.font = FONT(100);
+          const LS = .06; let rw = 0; for (const c of 'BLOPA') rw += meas.measureText(c).width + 100 * LS; rw = (rw - 100 * LS) / 100;
+          const capR = (meas.measureText('B').actualBoundingBoxAscent || 70) / 100;
+          let fs, base, bx;
+          if (port) {
+            fs = Math.min((W - 40) / rw, H * .125 / capR);
+            // la leyenda ocupa ~38px abajo; el reflejo de BLOPA se corta a ~.6·capH bajo la base
+            base = H - SAB - 50 - fs * capR * .62;
+          } else {
+            fs = Math.min(W * .34 / rw, H * .15 / capR);
+            base = H - 46;
+          }
+          const B = drawBlopa(fs, LS);
+          const btop = base - B.capH;
+          if (port) {
+            // la pantalla, apaisada, casi de borde a borde; la sala se hunde detrás de ella, apenas por encima de su centro
+            L.pw = Math.min(W - 48, 560); L.ph = L.pw / 1.6;
+            const yb = btop - clamp(H * .05, 28, 48);
+            L.cx = W / 2; L.cy = yb - L.ph / 2;
+            L.vx = L.cx; L.vy = L.cy - L.ph * .12;
+            L.wb = L.pw * 1.2; L.hb = L.ph * 1.36;
+            bx = W / 2;
+          } else {
+            // la pantalla a la derecha del sobretítulo; la sala se hunde detrás de ella, centrada
+            const yb = btop - 40;
+            L.ph = clamp(yb - TB - 190, 200, 440); L.pw = L.ph * 1.6;
+            if (L.pw > W * .42) { L.pw = W * .42; L.ph = L.pw / 1.6; }
+            L.cx = W * .57; L.cy = yb - L.ph / 2;
+            L.vx = L.cx; L.vy = L.cy - L.ph * .06;
+            L.wb = L.pw * 1.22; L.hb = L.ph * 1.34;
+            bx = L.cx;
+          }
+          vp.x = L.vx; vp.y = L.vy;
+          // BLOPA (y su reflejo, espejado en su propia base)
+          const by = wy(base);
+          blopa.scale.set(B.cw, B.ch, 1); blopa.position.set(wx(bx), by + B.ch / 2 - B.pad, 0);
+          blopaR.scale.set(B.cw, -B.ch, 1); blopaR.position.set(wx(bx), by - B.ch / 2 + B.pad, 0);
+          for (const b of [blopa, blopaR]) { const u = b.material.uniforms; u.uCap.value.set(B.pad / B.ch, (B.pad + B.capH) / B.ch);
+            u.uFloor.value = by; u.uFall.value = B.capH * (port ? .26 : .4); }
+          bgU.uRes.value.set(W, H); fog.scale.set(W, H, 1);
+          // sobretítulo y pantallas chicas
+          if (port) {
+            labEl.style.transform = `translate3d(0,${(TB + clamp(H * .018, 10, 18)).toFixed(1)}px,0)`;
+          } else {
+            const lx = Math.max(24, W * .05);
+            labEl.style.transform = `translate3d(${lx}px,${(L.cy - 60).toFixed(1)}px,0)`;
+            bandEl.style.transform = `translate3d(${lx - 14}px,${(L.cy + 50).toFixed(1)}px,0)`;
+          }
+          // la leyenda: en vertical, al pie; en horizontal, en la columna izquierda bajo las pantallas chicas
+          const hs = hintEl.style;
+          if (port) { hs.left = hs.right = hs.top = hs.bottom = hs.maxWidth = hs.justifyContent = ''; }
+          else { const lx = Math.max(24, W * .05); hs.left = lx + 'px'; hs.right = 'auto'; hs.bottom = 'auto'; hs.top = (L.cy + 50 + 44 + 18).toFixed(1) + 'px';
+            hs.maxWidth = Math.max(160, L.cx - L.pw / 2 - lx - 40) + 'px'; hs.justifyContent = 'flex-start'; }
+        };
+
+        // ════════════ estado: el recorrido ════════════
+        // S = posición lógica en el túnel (sin límite). La celda j está a profundidad r = j − S; k = round(S) decide el proyecto.
+        let S = 0, Sv = 0, St = 0, shownK = 0, cur = -1, shown = false, dragging = false;
+        const idx = (k) => (((k - 1) % N) + N) % N;
+        const accNow = [...ACC[0]], accTo = [...ACC[0]];   // desde el primer cuadro, el contraluz del primer proyecto
+        let flareT = -1e9, introT0 = 0, introOn = false, ready = false, inCase = false, caseI = -1;
+        const setLabel = (i, quiet) => {
+          const put = () => { lCat.textContent = P[i].category + ' · ' + year(P[i].ended); lName.textContent = P[i].name; labEl.classList.remove('swap');
+            root.style.setProperty('--acc', P[i].accent); };
+          if (quiet || reduce) put(); else { labEl.classList.add('swap'); setTimeout(put, 160); }
+        };
+        const swapTo = (k, quiet = false) => {
+          shownK = k; const i = idx(k); if (i === cur && shown) return;
+          cur = i; shown = true;
+          slots.forEach((s, j) => s.setAttribute('aria-current', j === i ? 'true' : 'false'));
+          accTo.splice(0, 3, ...ACC[i]); shotLoad(i);
+          if (quiet || reduce) accNow.splice(0, 3, ...ACC[i]); else flareT = performance.now();
+          setLabel(i, quiet); syncHint();
+        };
+        // al llegar una pantalla nueva, el contraluz respira una vez
+        const flare = (t) => (t < 0 ? 0 : t < 90 ? t / 90 : Math.exp(-(t - 90) / 380));
+        const INTRO = 1150;
+        // encendido de cada celda: la de adelante titila primero y los reflejos se prenden uno tras otro hacia el fondo
+        const ign = (r, j, p, now) => {
+          if (p >= 1) return { lit: 1, img: 1 };
+          const x = p * 2.1 - .42 - Math.max(r, 0) * .2 - hsh(j * .37 + 1.3) * .06;
+          if (x <= 0) return { lit: 0, img: 0 };
+          if (x < .13) return { lit: hsh(j * 7.31 + Math.floor(now / 42)) > .45 ? .8 : .1, img: 0 };
+          return { lit: Math.min(1, .7 + x * 2), img: sstep(.13, .45, x) };
+        };
+
+        // la captura del proyecto actual queda cargada y decodificada de antemano, para que al abrir el case no haya un cuadro vacío
+        const shotLoad = (i) => { const u = '/img/poster/' + P[i].slug + '.jpg'; if (shotImg.getAttribute('src') === u) return;
+          shotImg.src = u; if (shotImg.decode) shotImg.decode().catch(() => {}); };
+
+        // ════════════ render ════════════
+        let raf = 0, last = 0, mX = 0, mY = 0, tmX = 0, tmY = 0, running = false;
+        const placeCells = (now) => {
+          const base = Math.floor(S) - 1, p = U.uPow.value;
+          for (let n = 0; n < K; n++) {
+            const j = base + n, r = j - S, c = cells[n];
+            const on = r > RPASS && r < RMAX;
+            c.halo.visible = c.panel.visible = on;
+            if (!on) continue;
+            const g = cellAt(r), i = idx(j), t = tex[i];
+            const a = r < 0 ? Math.pow(sstep(RPASS + .06, -.04, r), 1.5) : 1;
+            const ig = ign(r, j, p, now);
+            const o = -r * 10;
+            c.halo.renderOrder = o + 2; c.panel.renderOrder = o + 3;
+            const cx = wx(g.x), cy = wy(g.y);
+            c.panel.position.set(cx, cy, 0); c.panel.scale.set(g.w, g.h, 1);
+            const hw = g.w + 2 * HM * g.s, hh = g.h + 2 * HM * g.s;
+            c.halo.position.set(cx, cy, 0); c.halo.scale.set(hw, hh, 1);
+            for (const m of [c.halo, c.panel]) {
+              const u = m.material.uniforms;
+              u.uR.value = r; u.uS.value = g.s; u.uLit.value = ig.lit; u.uImg.value = ig.img; u.uA.value = a;
+              u.uC.value.set(ACC[i][0], ACC[i][1], ACC[i][2]); u.uSz.value.set(g.w, g.h);
+              u.uTex.value = t; u.uHas.value = t ? 1 : 0;
+            }
+            c.halo.material.uniforms.uQ.value.set(hw, hh);
+          }
+          // la red: cada reflejo, a profundidad r y a (i, j) cajas del eje; su proyecto avanza con los rebotes
+          const f0 = cellAt(Math.ceil(S - 1e-4) - S);   // la pantalla opaca más cercana: lo que queda detrás de ella no se dibuja
+          const fx0 = f0.x - f0.w / 2, fx1 = f0.x + f0.w / 2, fy0 = f0.y - f0.h / 2, fy1 = f0.y + f0.h / 2;
+          let gi = 0;
+          for (let jd = Math.floor(S); jd <= Math.floor(S) + 6 && gi < GN; jd++) {
+            const r = jd - S; if (r <= .02 || r > GR) continue;
+            const near = sstep(.3, 1, r), far = sstep(GR, GR - 2.2, r);   // los reflejos grandes, cerca de la cámara, quedan en sombra
+            for (let j = -GI; j <= GI && gi < GN; j++) for (let i = -GI; i <= GI && gi < GN; i++) {
+              if (!i && !j) continue;
+              const path = Math.abs(i) + Math.abs(j);
+              const dim = Math.exp(-(r * .32 + path * .55)) * (j > 0 ? .3 : 1) * near * far;
+              if (dim < .025) continue;
+              const g = cellAt(r, i, j);
+              const x0 = g.x - g.w / 2, x1 = g.x + g.w / 2, y0 = g.y - g.h / 2, y1 = g.y + g.h / 2;
+              if (x1 < -30 || x0 > W + 30 || y1 < -30 || y0 > H + 30) continue;
+              if (x0 > fx0 && x1 < fx1 && y0 > fy0 && y1 < fy1) continue;
+              const m = ghosts[gi++], u = m.material.uniforms, pi = idx(jd + path - 1), t = tex[pi];
+              const ig = ign(r + path * .6, jd * 7 + i * 3 + j * 5, p, now);
+              const fe = g.h * (.035 + .05 * path + .045 * r) + .8, mg = fe * 3 + 14;
+              m.visible = true; m.renderOrder = -r * 10 - 2 - path * .1;
+              m.position.set(wx(g.x), wy(g.y), 0); m.scale.set(g.w + 2 * mg, g.h + 2 * mg, 1);
+              u.uR.value = r; u.uS.value = g.s; u.uLit.value = ig.lit; u.uImg.value = ig.img; u.uA.value = 1;
+              u.uPath.value = path; u.uDim.value = dim;
+              u.uC.value.set(ACC[pi][0], ACC[pi][1], ACC[pi][2]); u.uSz.value.set(g.w, g.h); u.uQ.value.set(g.w + 2 * mg, g.h + 2 * mg);
+              u.uTex.value = t; u.uHas.value = t ? 1 : 0;
+            }
+          }
+          for (let n = gi; n < GN; n++) ghosts[n].visible = false;
+        };
+        const frame = (now) => {
+          raf = 0; if (!running) return;
+          const dt = Math.min(1 / 30, last ? (now - last) / 1000 : 1 / 60); last = now;
+          U.uT.value = now / 1000;
+          if (introOn || U.uPow.value < 1) U.uPow.value = reduce ? 1 : Math.min(1, (now - introT0) / INTRO);
+          bgU.uSrc.value = Math.min(1, U.uPow.value * 4.5);   // primero, la luz del fondo
+          // resorte del recorrido
+          if (!dragging) {
+            if (reduce) { S = St; Sv = 0; }
+            else { const Kk = introOn ? 16 : 30, D = 2 * Math.sqrt(Kk) * .85; Sv += ((St - S) * Kk - Sv * D) * dt; S += Sv * dt;
+              if (Math.abs(St - S) < 1e-4 && Math.abs(Sv) < 1e-3) { S = St; Sv = 0; } }
+          }
+          const k = Math.round(S);
+          if (k !== shownK) swapTo(k);
+          // el mouse corre el punto de fuga (desktop)
+          mX += (tmX - mX) * Math.min(1, dt * 4); mY += (tmY - mY) * Math.min(1, dt * 4);
+          vp.x = L.vx + mX * W * .045; vp.y = L.vy + mY * H * .035;
+          bgU.uVP.value.set(vp.x, H - vp.y);
+          U.uFlare.value = reduce ? 0 : flare(now - flareT);
+          for (let j = 0; j < 3; j++) accNow[j] += (accTo[j] - accNow[j]) * Math.min(1, dt * 6);
+          U.uAcc.value.set(accNow[0], accNow[1], accNow[2]);
+          placeCells(now);
+          canvas.classList.toggle('over', !dragging && insideFront(px, py));
+          renderer.clear(); renderer.render(bgScene, bgCam); renderer.render(scene, cam);
+          raf = requestAnimationFrame(frame);
+        };
+        const run = (on) => { running = on; if (on && !raf) { last = 0; raf = requestAnimationFrame(frame); } };
+        document.addEventListener('visibilitychange', () => run(!document.hidden && !inCaseStill()));
+        let caseFull = false;
+        const inCaseStill = () => inCase && caseFull;
+
+        // ¿el punto cae sobre la pantalla de adelante (tal como se ve ahora)?
+        let px = -1, py = -1;
+        const frontRect = () => cellAt(Math.max(0, Math.round(S) - S));
+        const insideFront = (x, y) => { if (x < 0 || !shown || Math.abs(Math.round(S) - S) > .3) return false; const g = frontRect();
+          return Math.abs(x - g.x) < g.w / 2 + 8 && Math.abs(y - g.y) < g.h / 2 + 8; };
+
+        // ════════════ case ════════════
+        let kbd = false;
+        addEventListener('keydown', () => { kbd = true; }, true);
+        addEventListener('pointerdown', () => { kbd = false; }, true);
+        const $ = (s) => caseEl.querySelector(s);
+        const fill = (i) => {
+          const p = P[i], nx = P[(i + 1) % N];
+          caseEl.style.setProperty('--acc', p.accent);
+          $('[data-eye]').innerHTML = '';
+          $('[data-eye]').append(p.category + ' · ' + year(p.ended) + ' · ', Object.assign(document.createElement('b'), { textContent: KIND[p.slug] || 'Encargo' }));
+          $('[data-name]').textContent = p.name; $('[data-app]').textContent = p.approach || '';
+          $('[data-services]').textContent = (p.services || []).join(', '); $('[data-stack]').textContent = (p.stack || []).join(', ');
+          for (const a of [$('[data-live]'), q('[data-live2]')]) { if (p.url) { a.href = p.url; a.style.display = ''; } else a.style.display = 'none'; }
+          q('[data-next-name]').textContent = nx.name; q('[data-next-name2]').textContent = nx.name;
+          huella.forEach((b, k) => b.setAttribute('aria-current', k === i ? 'true' : 'false'));
+          kvid.poster = '/img/poster/' + p.slug + (port ? '-m' : '') + '.jpg';
+          kvid.setAttribute('aria-label', 'Video del sitio de ' + p.name);
+          const u = '/video/' + p.slug + (port ? '-m' : coarse ? '-640' : '') + '.mp4';
+          if (reduce) { kvid.removeAttribute('src'); kvid.load(); }
+          else if (kvid.dataset.u !== u) { kvid.dataset.u = u; kvid.src = u; kvid.play().catch(() => {}); }
+          else kvid.play().catch(() => {});
+          document.title = 'blopa — ' + p.name;
+        };
+        const syncInert = () => { bandEl.inert = inCase; caseEl.inert = !inCase; cbar.inert = !inCase; caseEl.setAttribute('aria-hidden', inCase ? 'false' : 'true'); };
+        // el case sale de la pantalla: la captura se agranda hasta llenar la caja y el case aparece encima (nunca un color plano)
+        const shotFrom = () => { const g = frontRect();
+          return { left: (g.x - g.w / 2).toFixed(1) + 'px', top: (g.y - g.h / 2).toFixed(1) + 'px', width: g.w.toFixed(1) + 'px', height: g.h.toFixed(1) + 'px', borderRadius: '3px', filter: 'brightness(1)' }; };
+        const shotFull = () => ({ left: '0px', top: '0px', width: W + 'px', height: H + 'px', borderRadius: '0px', filter: 'brightness(.78)' });
+        const shotShow = (i) => { shotLoad(i); shot.style.setProperty('--acc', P[i].accent); shot.style.display = 'block'; };
+        const shotHide = () => { shot.style.display = ''; };
+        let anims = [];
+        const stopAnims = () => { anims.forEach((a) => a.cancel()); anims = []; };
+        let pushed = false, caseInT = 0, fullT = 0;
+        const setURL = (slug, push) => { const url = location.pathname + (slug ? '?p=' + slug : '');
+          if (push && !FRAMED) { history.pushState({ ref: 1 }, '', url); pushed = true; } else history.replaceState(history.state, '', url); };
+
+        const openCase = (i, { instant = false, push = true } = {}) => {
+          if (inCase) { swapCase(i); return; }
+          endIntro();
+          if (cur !== i) { const kk = Math.round(St) + ((i - cur + N) % N); St = S = kk; Sv = 0; swapTo(kk, true); }
+          caseI = i; inCase = true; caseFull = false;
+          fill(i);
+          body.classList.add('in-case'); syncInert();
+          stopAnims(); clearTimeout(caseInT); clearTimeout(fullT);
+          if (instant || reduce) { body.classList.add('case-in'); caseFull = true; run(false); }
+          else {
+            shotShow(i);
+            anims.push(shot.animate([shotFrom(), shotFull()], { duration: 680, easing: 'cubic-bezier(.7,0,.2,1)', fill: 'forwards' }));
+            anims.push(caseEl.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 340, delay: 400, easing: 'cubic-bezier(.3,0,.2,1)', fill: 'backwards' }));
+            caseInT = setTimeout(() => body.classList.add('case-in'), 460);
+            fullT = setTimeout(() => { if (inCase) { caseFull = true; run(false); stopAnims(); shotHide(); } }, 800);
+          }
+          caseEl.scrollTop = 0;
+          if (push) setURL(P[i].slug, true);
+          setTimeout(() => { if (inCase) backEl.focus({ preventScroll: true, focusVisible: kbd }); }, instant || reduce ? 0 : 760);
+        };
+        const swapCase = (i) => {
+          if (i === caseI) return; caseI = i;
+          const kk = Math.round(St) + ((i - cur + N) % N); St = S = kk; Sv = 0; swapTo(kk, true);
+          setURL(P[i].slug, false);
+          if (reduce) { fill(i); return; }
+          // cambiar de proyecto dentro del case: un fundido corto, sin barridos de color
+          caseEl.classList.add('swap');
+          setTimeout(() => { fill(i); caseEl.scrollTop = 0; caseEl.classList.remove('swap'); }, 200);
+        };
+        const doClose = () => {
+          if (!inCase) return; inCase = false; caseFull = false; clearTimeout(caseInT); clearTimeout(fullT);
+          document.title = 'blopa — Pablo Vela';
+          kvid.pause();
+          run(true);
+          const fin = () => { body.classList.remove('in-case', 'case-in'); stopAnims(); shotHide(); syncInert();
+            if (!reduce) flareT = performance.now() - 90; };
+          if (reduce) { fin(); }
+          else {
+            body.classList.remove('case-in');
+            caseEl.scrollTop = 0;
+            stopAnims();
+            // al cerrar, la captura vuelve a meterse en su pantalla mientras el case se apaga encima
+            shotShow(caseI);
+            anims.push(caseEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, easing: 'cubic-bezier(.4,0,1,1)', fill: 'forwards' }));
+            anims.push(shot.animate([shotFull(), shotFrom()], { duration: 640, delay: 110, easing: 'cubic-bezier(.65,0,.25,1)', fill: 'both' }));
+            anims[1].onfinish = fin;
+          }
+          bandEl.inert = false;
+          setTimeout(() => { const el = slots[caseI]; if (el && !inCase && kbd) el.focus({ preventScroll: true, focusVisible: kbd }); }, reduce ? 0 : 740);
+          syncHint();
+        };
+        const closeCase = () => {
+          if (!inCase) return;
+          if (pushed && history.state && history.state.ref) { pushed = false; history.back(); return; }
+          setURL('', false); doClose();
+        };
+        const urlSlug = () => new URLSearchParams(location.search).get('p');
+        addEventListener('popstate', () => { const i = P.findIndex((p) => p.slug === urlSlug());
+          if (i >= 0) { if (!inCase) openCase(i, { push: false }); else swapCase(i); } else { pushed = false; doClose(); } });
+
+        backEl.addEventListener('click', () => closeCase());
+        const next = (d) => { if (inCase) swapCase((caseI + d + N) % N); };
+        q('[data-next]').addEventListener('click', () => next(1)); q('[data-next2]').addEventListener('click', () => next(1));
+        huella.forEach((b, k) => b.addEventListener('click', () => swapCase(k)));
+
+        // ════════════ entrada: la luz del fondo, la pantalla titila, los reflejos se prenden hacia adentro y el túnel se acerca ════════════
+        let introTs = [];
+        const markReady = () => { if (ready) return; ready = true; body.classList.add('ready'); syncHint(); };
+        const endIntro = () => { if (!introOn) return; introOn = false; introTs.forEach(clearTimeout); introTs = [];
+          introT0 = Math.min(introT0, performance.now() - INTRO * .8); if (St === 0) St = 1; markReady(); };
+        const intro = () => {
+          introT0 = performance.now();
+          if (reduce) { U.uPow.value = 1; St = S = 1; swapTo(1, true); markReady(); return; }
+          // la caja ya trae el primer proyecto: llega desde un poco más adentro mientras se enciende (≈1,3 s)
+          introOn = true; St = 1; S = .54; Sv = 0; swapTo(1, true);
+          introTs.push(setTimeout(markReady, 700));
+          introTs.push(setTimeout(() => { introOn = false; }, 1500));
+        };
+        const step = (d) => { if (inCase) return; endIntro();
+          // retarget: a lo sumo una celda por delante de donde está el túnel ahora (no se apilan pasos)
+          const ka = Math.round(S); St = clamp(Math.round(St) + d, ka - 1, ka + 1); };
+        const goTo = (i) => { if (inCase) return; endIntro();
+          if (i === cur && Math.abs(St - S) < .1) { openCase(i); return; }
+          let d = (i - idx(Math.round(St)) + N) % N; if (d > N / 2) d -= N; St = Math.round(St) + d; };
+
+        // ════════════ interacción ════════════
+        slots.forEach((el, i) => el.addEventListener('click', () => goTo(i)));
+        let down = null;
+        const SENS = () => 1 / (port ? W * .62 : Math.min(W * .4, 560));
+        canvas.addEventListener('pointerdown', (ev) => {
+          if (inCase || ev.button > 0) return;
+          down = { x: ev.clientX, y: ev.clientY, t: performance.now(), S0: S, drag: false, vy: false, lx: ev.clientX, lt: performance.now(), v: 0 };
+          try { canvas.setPointerCapture(ev.pointerId); } catch {}
+        });
+        canvas.addEventListener('pointermove', (ev) => {
+          px = ev.clientX; py = ev.clientY;
+          if (!port && ev.pointerType === 'mouse' && !reduce) { tmX = ev.clientX / W - .5; tmY = ev.clientY / H - .5; }
+          if (!down) return;
+          const dx = ev.clientX - down.x, dy = ev.clientY - down.y;
+          if (!down.drag && !down.vy && Math.hypot(dx, dy) > 9) {
+            if (Math.abs(dx) >= Math.abs(dy) * .8) { down.drag = true; dragging = true; canvas.classList.add('drag'); endIntro(); down.S0 = S; down.x = ev.clientX; }
+            else down.vy = true;
+          }
+          if (down.drag) {
+            const now = performance.now(); const ddx = ev.clientX - down.lx, ddt = Math.max(1, now - down.lt);
+            down.v = down.v * .6 + (ddx / ddt) * .4; down.lx = ev.clientX; down.lt = now;
+            S = down.S0 - (ev.clientX - down.x) * SENS(); Sv = 0;   // arrastrar hacia la izquierda = entrar al túnel
+          }
+        });
+        const release = (ev) => {
+          if (!down) return; const d = down; down = null;
+          dragging = false; canvas.classList.remove('drag');
+          const dx = ev.clientX - d.x, dy = ev.clientY - d.y;
+          if (d.drag) {
+            const k0 = Math.round(d.S0), moved = S - k0, fling = -d.v;   // px/ms → hacia dónde
+            let steps = Math.round(moved);
+            if (steps === 0 && (Math.abs(moved) > .16 || Math.abs(fling) > .35)) steps = Math.sign(Math.abs(fling) > .35 ? fling : moved);
+            St = k0 + steps; Sv = clamp(-d.v * SENS() * 1000 * .5, -3, 3); return;
+          }
+          if (d.vy) { if (Math.abs(dy) > 40 && performance.now() - d.t < 700) step(dy < 0 ? 1 : -1); return; }
+          if (Math.hypot(dx, dy) < 12 && insideFront(ev.clientX, ev.clientY)) { endIntro(); if (Math.abs(St - S) < .16 && cur >= 0) openCase(cur); }
+        };
+        canvas.addEventListener('pointerup', release);
+        canvas.addEventListener('pointercancel', () => { if (down && down.drag) { St = Math.round(S); } down = null; dragging = false; canvas.classList.remove('drag'); });
+        canvas.addEventListener('pointerleave', (ev) => { if (ev.pointerType === 'mouse') { tmX = tmY = 0; px = -1; } });
+
+        let wAcc = 0, wT = 0;
+        addEventListener('wheel', (ev) => {
+          if (inCase) return;
+          wAcc += Math.abs(ev.deltaY) > Math.abs(ev.deltaX) ? ev.deltaY : ev.deltaX;
+          const now = performance.now(); if (Math.abs(wAcc) < 40 || now - wT < 320) return;
+          const d = Math.sign(wAcc); wAcc = 0; wT = now; step(d);
+        }, { passive: true });
+
+        addEventListener('keydown', (ev) => {
+          const k = ev.key;
+          if (inCase) {
+            if (k === 'Escape') { ev.preventDefault(); closeCase(); }
+            else if (k === 'ArrowRight') { ev.preventDefault(); next(1); }
+            else if (k === 'ArrowLeft') { ev.preventDefault(); next(-1); }
+            return;
+          }
+          const fwd = k === 'ArrowDown' || k === 'ArrowRight', back = k === 'ArrowUp' || k === 'ArrowLeft';
+          if (fwd || back) { ev.preventDefault(); step(fwd ? 1 : -1); setTimeout(() => { if (document.activeElement && document.activeElement.classList.contains('dot')) slots[cur].focus({ preventScroll: true }); }, 450); }
+          else if (k === 'Enter' && document.activeElement === body && cur >= 0) openCase(cur);
+        });
+
+        // ════════════ leyenda de uso ════════════
+        const hintT = q('[data-hint-t]');
+        let hintKey = '', swapT = 0;
+        const hintFor = () => {
+          if (inCase) return null;
+          if (port || coarse) return { g: 'h', t: 'Deslizá para cambiar · tocá para abrir' };
+          if (cur < 0) return null;
+          return { g: 'tap', t: 'Clic para abrir ' + P[cur].name };
+        };
+        function syncHint() { const h = hintFor(), key = h ? h.g + '|' + h.t : '';
+          if (key === hintKey) return; const first = !hintKey; hintKey = key;
+          hintEl.classList.toggle('on', !!h); if (!h) return;
+          const put = () => { hintEl.dataset.g = h.g; hintT.textContent = h.t; hintEl.classList.remove('swap'); };
+          clearTimeout(swapT); if (first || reduce) put(); else { hintEl.classList.add('swap'); swapT = setTimeout(put, 200); } }
+
+        // ════════════ arranque ════════════
+        const paint = () => { placeCells(performance.now()); renderer.clear(); renderer.render(bgScene, bgCam); renderer.render(scene, cam); };
+        const start = () => {
+          layout(); P.forEach((_, i) => loadPoster(i));
+          let rT = 0;
+          addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { layout(); syncHint(); if (!running) paint(); }, 120); });
+          syncInert();
+          const i0 = P.findIndex((p) => p.slug === urlSlug());
+          run(true);
+          if (i0 >= 0) { U.uPow.value = 1; introT0 = -1e6; St = S = i0 + 1; swapTo(i0 + 1, true); markReady();
+            openCase(i0, { instant: true, push: false }); }
+          else intro();
+        };
+        const fontsOk = document.fonts && document.fonts.load ? document.fonts.load(FONT(100), 'BLOPA') : Promise.resolve();
+        Promise.race([fontsOk, new Promise((r) => setTimeout(r, 1500))]).then(start, start);
+      } catch (err) {
+        console.error(err);
+        root.classList.add('fail');
+      }
+    </script>
+  </body>
+</html>
