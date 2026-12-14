@@ -1124,8 +1124,10 @@ const data = JSON.stringify(projects);
           gemU.uCamU.value.set(0, 1, 0).applyQuaternion(camera.quaternion).applyQuaternion(qInv);
           gemU.uTint.value.set(projects[gi].accent); gemU.uTintAmt.value += (((sel || bi >= 0 || vit) && entered ? 1 : 0) - gemU.uTintAmt.value) * lp(5);
           screens.forEach((s, i) => { gemU['uS' + i].value = s.uni.map.value; });
-          gemU.uVid4.value.set(...screens.map((s) => s.uni.uVid.value));
-          const ph = screens.map((s) => s.phi + s.cur), br = screens.map((s) => 0.72 * s.dim * (0.75 + 0.55 * s.focus));
+          // el shader tiene 4 lugares de pantalla: con menos proyectos los que sobran van a 0 (un undefined llega como NaN y apaga la gema)
+          const v4 = (a) => [0, 1, 2, 3].map((i) => a[i] ?? 0);
+          gemU.uVid4.value.set(...v4(screens.map((s) => s.uni.uVid.value)));
+          const ph = v4(screens.map((s) => s.phi + s.cur)), br = v4(screens.map((s) => 0.72 * s.dim * (0.75 + 0.55 * s.focus)));
           gemU.uAng.value.set(ph[0], ph[1], ph[2], ph[3]); gemU.uBr.value.set(br[0], br[1], br[2], br[3]);
           gemU.uDrum.value = drum ? 1 : 0; gemU.uRr.value = drum ? RD : R; gemU.uTh.value = drum ? THD : TH;
           gemU.uAx.value = drum ? PW : SH; gemU.uYc.value = drum ? 0 : RING_Y - gem.position.y;
