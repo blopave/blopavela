@@ -315,7 +315,7 @@ const data = JSON.stringify(projects);
         caseEl.inert = !inCase; caseEl.setAttribute('aria-hidden', inCase ? 'false' : 'true'); };
       const yearOf = (e) => (e ? e.split('-')[0] : 'En curso');
       // tipo de trabajo (lo que un cliente quiere saber primero)
-      const KIND = { pulz: 'Producto propio', basslayer: 'Producto propio', valecasenave: 'Encargo', beokey: 'Encargo' };
+      const KIND = { pulz: 'Producto propio', basslayer: 'Producto propio', beokey: 'Encargo' };
 
       const enter = ({ push = true, instant = false } = {}) => { if (entered) return; entered = true; enteredAt = performance.now();
         body.classList.add('entered'); hooks.enter(instant); if (GL) setBurst(true, instant ? 0 : 380); syncInert(); if (push) nav('proyectos'); };

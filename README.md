@@ -36,7 +36,7 @@ blopa/
 │   ├── fonts/            # Clash Display + Satoshi (.woff2, self-hosted)
 │   └── img/src/          # capturas reales de cada sitio (<slug>-{1,2,3}.jpg)
 ├── src/
-│   ├── data/projects.ts  # los 7 proyectos: datos + capturas + accent + url + blurb
+│   ├── data/projects.ts  # los proyectos: datos + capturas + accent + url + blurb
 │   └── pages/index.astro # toda la página: markup + estilos + lógica
 ├── astro.config.mjs
 └── package.json
@@ -48,7 +48,7 @@ Una sola página con tres estados, manejados por clases en `<body>`:
 
 1. **Landing** — sólo el wordmark `blopa` cromático dentro del cristal. Se entra con
    scroll hacia abajo o click en cualquier parte.
-2. **Índice** (`.in-projects`) — los 7 proyectos como filas-botón. Hover → collage vivo
+2. **Índice** (`.in-projects`) — los proyectos como filas-botón. Hover → collage vivo
    del sitio a la derecha (con profundidad 3D + parallax). Click → abre el case.
 3. **Case** (`.in-case`) — página interna del proyecto: nombre, rol en el color propio,
    blurb, acción *Ver en vivo* o *Prototipo*, y las capturas reales a tamaño completo.
@@ -64,13 +64,9 @@ Se editan en [`src/data/projects.ts`](src/data/projects.ts). Cada uno lleva `slu
 
 | Proyecto      | Estado          |
 | ------------- | --------------- |
-| Vale Casenave | valecasenave.com |
 | PULZ          | pulz.run        |
-| lucid         | prototipo       |
 | BassLayer     | basslayer.io    |
-| IndoYoga      | indoyoga.org    |
 | BeOkey        | beokey.live     |
-| Fini          | prototipo       |
 
 ### Actualizar las capturas
 
