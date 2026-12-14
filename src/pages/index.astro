@@ -502,9 +502,9 @@ const data = JSON.stringify(projects);
         //    Póster liviano siempre; video sólo en la del frente. En el tambor, el sitio MOBILE real (-m). ──
         const loader = new THREE.TextureLoader();
         const posterCache = {};
-        // la grabación de PULZ empieza con la pantalla de carga del sitio (logo → negro): se arranca y se repite desde
-        // que la foto llena la pantalla (escritorio y teléfono cargan a destiempo). El resto arranca en su home.
-        const START = { pulz: { d: 5.25, m: 9 } }, POSTER = {};
+        // si una grabación empieza con la pantalla de carga del sitio, START[slug] = { d, m } (segundos) la arranca y la
+        // repite desde que aparece el home (escritorio y teléfono cargan a destiempo). Hoy todas arrancan en su home.
+        const START = {}, POSTER = {};
         const posterOf = (slug, m) => { const k = slug + m; if (!posterCache[k]) { const t = loader.load(m !== 'drum' && POSTER[slug] ? POSTER[slug] : '/img/poster/' + slug + (m === 'drum' ? '-m' : '') + '.jpg'); t.colorSpace = THREE.SRGBColorSpace;
             t.anisotropy = renderer.capabilities.getMaxAnisotropy(); posterCache[k] = t; } return posterCache[k]; };
         const pickers = [];
