@@ -907,6 +907,9 @@ const data = JSON.stringify(projects);
           }
         };
         resize(); rot = angleFor(0);
+        // cara del icosaedro (0, 1/φ, φ) girada hacia la cámara: atan(1/φ²)
+        const FACE_X = Math.atan(1 / (1.61803398875 * 1.61803398875));
+        let gemFree = 0, gemSpin = 0;
         const eio = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
         const bez = (out, a, c, b, t) => { const u = 1 - t; return out.set(0, 0, 0).addScaledVector(a, u * u).addScaledVector(c, 2 * u * t).addScaledVector(b, t * t); };
 
@@ -1114,7 +1117,11 @@ const data = JSON.stringify(projects);
           tmpV.lerp(GEMB, gbe);
           gem.position.set(tmpV.x, tmpV.y + (reduce ? 0 : Math.sin(now * 0.0009) * gR * 0.03), tmpV.z); gem.scale.setScalar((gR / 1.26) * gk);
           gemU.uAlpha.value = 1 - THREE.MathUtils.smoothstep(f, 0.25, 0.7);
-          if (!reduce) { gem.rotation.y += dt * 0.13; gem.rotation.x = 0.3 + Math.sin(now * 0.00035) * 0.12; gem.rotation.z = Math.sin(now * 0.00027) * 0.08; }
+          // al cargar, la gema nace con una cara de frente (BLOPA entero) y desde el primer cuadro empieza a soltarse: el giro crece de a poco
+          if (!reduce) gemFree = Math.min(1, gemFree + dt / 3.5);
+          const gfe = Math.sin(gemFree * Math.PI / 2);   // sale enseguida y se asienta en su ritmo sin escalón
+          gemSpin += dt * 0.13 * gfe;
+          gem.rotation.set(FACE_X + (0.3 + Math.sin(now * 0.00035) * 0.12 - FACE_X) * gfe, gemSpin, Math.sin(now * 0.00027) * 0.08 * gfe);
           const gi = bi >= 0 ? bi : vit ? homeI : fi;
           tmpC.set(projects[gi].accent).lerp(base, 0.55); tint.lerp(tmpC, lp(3));
           gem.updateMatrixWorld(); gemU.uInvM.value.copy(gem.matrixWorld).invert();
