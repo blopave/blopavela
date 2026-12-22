@@ -64,7 +64,14 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
       .nav{position:fixed;top:0;left:0;right:0;z-index:12;height:var(--tb);display:flex;align-items:center;gap:1rem;
         padding:env(safe-area-inset-top,0px) var(--gut) 0;font-family:var(--mono);font-size:.75rem;letter-spacing:.06em;color:var(--mid)}
       body.in-case .nav{background:var(--bg)}
-      .nav__who{color:var(--ink);white-space:nowrap;animation:up .6s var(--ease) .2s both}
+      /* home: sólo el aro vacío, BLOPA y la leyenda; la barra aparece al entrar */
+      .nav{transition:opacity .6s var(--ease) .35s}
+      body.home .lab,body.home .dots{opacity:0!important;pointer-events:none}
+      body.home .nav{opacity:0;pointer-events:none;transition-delay:0s}
+      .nav__who{appearance:none;background:none;border:0;font:inherit;font-size:.75rem;min-height:44px;min-width:44px;padding:0;letter-spacing:.16em;text-transform:uppercase;
+        color:var(--mid);cursor:pointer;text-align:left;white-space:nowrap;transition:color .25s;animation:up .6s var(--ease) .2s both}
+      .nav__who:hover{color:var(--ink)}
+      html.port .nav__name{display:none}
       body.in-case .nav__who{display:none}
       .nav__mail{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;white-space:nowrap;transition:color .25s;animation:up .6s var(--ease) .3s both}
       .nav__mail:hover{color:var(--ink)}
@@ -111,6 +118,11 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         justify-content:center;font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mid);pointer-events:none;opacity:0;
         transition:opacity .5s var(--ease);min-height:24px}
       body.ready .hint.on{opacity:1}
+      body.home .hint.on{opacity:1;transition-delay:1.2s}
+      /* desktop: en el home la leyenda va a la altura del centro del aro (donde después aparece el nombre); se mueve recién cuando ya se apagó */
+      /* home en horizontal: la leyenda centrada arriba (la columna izquierda todavía está vacía; abajo está BLOPA) */
+      html:not(.port) body.home .hint{left:0!important;right:0!important;top:calc(var(--tb) * .5 + 12px)!important;bottom:auto!important;max-width:none!important;justify-content:center!important;transform:none}
+      html:not(.port) .hint{transition:opacity .5s var(--ease),transform 0s .5s}
       body.in-case .hint{opacity:0!important}
       .hint.swap .hint__t{opacity:0}
       .hint__t{transition:opacity .2s var(--ease)}
@@ -218,9 +230,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
     <h1 class="hero" data-word>BLOPA</h1>
 
     <nav class="nav" aria-label="Contacto">
-      <span class="nav__who">Pablo Vela</span>
+      <button type="button" class="nav__who" data-tohome aria-label="Volver al inicio">blopa</button>
       <button type="button" class="nav__back" data-back>‹ Proyectos</button>
-      <a class="nav__mail" href="mailto:blopave@pm.me">blopave@pm.me ↗</a>
+      <a class="nav__mail" href="mailto:blopave@pm.me"><span class="nav__name">Pablo Vela ·&nbsp;</span>blopave@pm.me ↗</a>
     </nav>
 
     <main>
@@ -624,6 +636,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         // A = ángulo lógico (sin límite). El aro muestra rot = A − kπ (siempre de frente ±90°); k = round(A/π) decide el proyecto.
         let A = 0, Av = 0, At = 0, shownK = 0, cur = -1, shown = false, dragging = false;
         const idx = (k) => (((k - 1) % N) + N) % N;
+        // home: el aro vacío en luz blanca (sin gelatina); al entrar gira hasta el primer proyecto y toma su color
+        let home = false;
+        const WHITE = [1, 1, 1];
         const accNow = [...ACC[0]], accTo = [...ACC[0]];   // desde el primer cuadro, la gelatina del primer proyecto
         let strobeT = -1e9, introT0 = 0, introOn = false, ready = false, inCase = false, caseI = -1;
         const setLabel = (i, quiet) => {
@@ -657,7 +672,8 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               if (Math.abs(At - A) < 1e-4 && Math.abs(Av) < 1e-3) { A = At; Av = 0; } }
           }
           const k = Math.round(A / PI);
-          if (k !== shownK) swapTo(k);
+          if (!home && k !== shownK) swapTo(k);
+          else if (home && k !== shownK) { shownK = k; shown = false; cur = -1; applyTex(); }   // volviendo al home: de canto, el aro se vacía
           const sway = reduce || dragging ? 0 : Math.sin(now / 1000 * .55) * .035 * Math.min(1, U.uPow.value);
           const rot = A - k * PI + sway;
           // inclinación con el mouse (desktop)
@@ -673,7 +689,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           U.uStrobe.value = st;
           for (let j = 0; j < 3; j++) accNow[j] += (accTo[j] - accNow[j]) * Math.min(1, dt * (st > .3 ? 30 : 9));
           U.uAcc.value.set(accNow[0], accNow[1], accNow[2]);
-          canvas.classList.toggle('over', !dragging && insideRing(px, py));
+          canvas.classList.toggle('over', home || (!dragging && insideRing(px, py)));
           renderer.clear(); renderer.render(bgScene, bgCam); renderer.render(scene, cam);
           raf = requestAnimationFrame(frame);
         };
@@ -710,7 +726,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           else kvid.play().catch(() => {});
           document.title = 'blopa — ' + p.name;
         };
-        const syncInert = () => { bandEl.inert = inCase; caseEl.inert = !inCase; cbar.inert = !inCase; caseEl.setAttribute('aria-hidden', inCase ? 'false' : 'true'); };
+        const syncInert = () => { bandEl.inert = inCase || home; caseEl.inert = !inCase; cbar.inert = !inCase; caseEl.setAttribute('aria-hidden', inCase ? 'false' : 'true'); };
         // el case sale del aro: un elipse que se abre a toda la pantalla, con filo rojo/cian
         const ell = (rx, ry, dx = 0) => `ellipse(${rx.toFixed(1)}px ${ry.toFixed(1)}px at ${(L.cx + dx).toFixed(1)}px ${L.cy.toFixed(1)}px)`;
         const FRINGE = [[wR, -7], [wC, 7], [caseEl, 0]];
@@ -800,16 +816,32 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           introT0 = Math.min(introT0, performance.now() - 950 * .8); if (At === 0) At = PI; markReady(); };
         const intro = () => {
           introT0 = performance.now();
+          if (home) {   // el aro vacío se enciende por segmentos mientras gira hacia el frente; espera al visitante
+            accNow.splice(0, 3, ...WHITE); accTo.splice(0, 3, ...WHITE);
+            if (reduce) { U.uPow.value = 1; At = A = 0; } else { introOn = true; At = 0; A = -1.05; Av = 0; introTs.push(setTimeout(() => { introOn = false; }, 1500)); }
+            syncHint(); return;
+          }
           if (reduce) { U.uPow.value = 1; At = A = PI; swapTo(1, true); markReady(); return; }
           // el aro ya trae el primer proyecto: se enciende por segmentos mientras termina de girar hacia el frente (≈1,4 s)
           introOn = true; At = PI; A = PI - 1.05; Av = 0; swapTo(1, true);
           introTs.push(setTimeout(markReady, 750));
           introTs.push(setTimeout(() => { introOn = false; }, 1500));
         };
-        const step = (d) => { if (inCase) return; endIntro();
+        // entrar: el aro da media vuelta y aparece el primer proyecto (con su estrobo y su color)
+        const enter = () => { if (!home) return; home = false; introTs.forEach(clearTimeout); introTs = []; introOn = false;
+          introT0 = Math.min(introT0, performance.now() - 950); body.classList.remove('home'); syncInert();
+          At = Math.round(A / PI) * PI + PI; if (reduce) { A = At; swapTo(Math.round(A / PI), true); }
+          introTs.push(setTimeout(markReady, reduce ? 0 : 520)); syncHint(); };
+        // volver al home: el aro da media vuelta y queda vacío, en luz blanca (de canto se apaga el proyecto)
+        const goHome = () => { if (home) return; if (inCase) { setURL('', false); doClose(); } else setURL('', false);
+          endIntro(); home = true; body.classList.add('home'); syncInert();
+          accTo.splice(0, 3, ...WHITE); At = Math.round(A / PI) * PI + PI; if (reduce) { A = At; }
+          document.title = 'blopa — Pablo Vela'; syncHint(); };
+
+        const step = (d) => { if (home) { enter(); return; } if (inCase) return; endIntro();
           // retarget: a lo sumo una vuelta por delante de donde está el aro ahora (no se apilan giros)
           const ka = Math.round(A / PI); At = clamp(Math.round(At / PI) + d, ka - 1, ka + 1) * PI; };
-        const goTo = (i) => { if (inCase) return; endIntro();
+        const goTo = (i) => { if (home) { enter(); return; } if (inCase) return; endIntro();
           if (i === cur && Math.abs(At - A) < .3) { openCase(i); return; }
           let d = (i - idx(Math.round(At / PI)) + N) % N; if (d > N / 2) d -= N; At = Math.round(At / PI) * PI + d * PI; };
 
@@ -827,6 +859,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           if (!port && ev.pointerType === 'mouse' && !reduce) { tY = (ev.clientX / W - .5) * .2; tX = (ev.clientY / H - .5) * .14; }
           if (!down) return;
           const dx = ev.clientX - down.x, dy = ev.clientY - down.y;
+          if (home) { if (Math.hypot(dx, dy) > 24) { down = null; enter(); } return; }
           if (!down.drag && !down.vy && Math.hypot(dx, dy) > 9) {
             if (Math.abs(dx) >= Math.abs(dy) * .8) { down.drag = true; dragging = true; canvas.classList.add('drag'); endIntro(); down.A0 = A; down.x = ev.clientX; }
             else down.vy = true;
@@ -847,6 +880,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
             if (steps === 0 && (Math.abs(moved) > PI * .16 || Math.abs(fling) > .35)) steps = Math.sign(Math.abs(fling) > .35 ? fling : moved);
             At = (k0 + steps) * PI; Av = clamp(-d.v * SENS() * 1000 * .5, -9, 9); return;
           }
+          if (home) { enter(); return; }
           if (d.vy) { if (Math.abs(dy) > 40 && performance.now() - d.t < 700) step(dy < 0 ? 1 : -1); return; }
           if (Math.hypot(dx, dy) < 12 && insideRing(ev.clientX, ev.clientY)) { endIntro(); if (Math.abs(At - A) < .5 && cur >= 0) openCase(cur); }
         };
@@ -862,6 +896,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           const d = Math.sign(wAcc); wAcc = 0; wT = now; step(d);
         }, { passive: true });
 
+        q('[data-tohome]').addEventListener('click', () => goHome());
+        // Escape fuera del case: al home (dentro del case, Escape cierra el case y marca el evento)
+        addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented && !inCase && !home) { ev.preventDefault(); goHome(); } });
         addEventListener('keydown', (ev) => {
           const k = ev.key;
           if (inCase) {
@@ -870,6 +907,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
             else if (k === 'ArrowLeft') { ev.preventDefault(); next(-1); }
             return;
           }
+          if (home) { if (['Enter', ' ', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(k)) { ev.preventDefault(); enter(); } return; }
           const fwd = k === 'ArrowDown' || k === 'ArrowRight', back = k === 'ArrowUp' || k === 'ArrowLeft';
           if (fwd || back) { ev.preventDefault(); step(fwd ? 1 : -1); setTimeout(() => { if (document.activeElement && document.activeElement.classList.contains('dot')) slots[cur].focus({ preventScroll: true }); }, 450); }
           else if (k === 'Enter' && document.activeElement === body && cur >= 0) openCase(cur);
@@ -880,6 +918,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         let hintKey = '', swapT = 0;
         const hintFor = () => {
           if (inCase) return null;
+          if (home) return { g: 'tap', t: coarse ? 'Tocá el aro para ver los proyectos' : 'Hacé clic en el aro para ver los proyectos' };
           if (port || coarse) return { g: 'h', t: 'Deslizá para cambiar · tocá para abrir' };
           if (cur < 0) return null;
           return { g: 'tap', t: 'Clic para abrir ' + P[cur].name };
@@ -901,7 +940,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           run(true);
           if (i0 >= 0) { U.uPow.value = 1; U.uFlood.value = 1; U.uB.value = 1; introT0 = -1e6; At = A = (i0 + 1) * PI; swapTo(i0 + 1, true); markReady();
             openCase(i0, { instant: true, push: false }); }
-          else intro();
+          else { home = true; body.classList.add('home'); syncInert(); intro(); }
         };
         const fontsOk = document.fonts && document.fonts.load ? document.fonts.load(FONT(100), 'BLOPA') : Promise.resolve();
         Promise.race([fontsOk, new Promise((r) => setTimeout(r, 1500))]).then(start, start);

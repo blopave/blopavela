@@ -70,7 +70,10 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
       .nav{position:fixed;top:0;left:0;right:0;z-index:12;height:var(--tb);display:flex;align-items:center;gap:1rem;
         padding:env(safe-area-inset-top,0px) var(--gut) 0;font-family:var(--mono);font-size:.75rem;letter-spacing:.06em;color:var(--mid)}
       body.in-case .nav{background:var(--bg);transition:background-color .3s var(--ease) .4s}
-      .nav__who{color:var(--ink);white-space:nowrap;animation:up .6s var(--ease) .2s both}
+      .nav__who{appearance:none;background:none;border:0;font:inherit;font-size:.75rem;min-height:44px;min-width:44px;padding:0;letter-spacing:.16em;text-transform:uppercase;
+        color:var(--mid);cursor:pointer;text-align:left;white-space:nowrap;transition:color .25s;animation:up .6s var(--ease) .2s both}
+      .nav__who:hover{color:var(--ink)}
+      html.port .nav__name{display:none}
       body.in-case .nav__who{display:none}
       .nav__mail{display:inline-flex;align-items:center;min-height:44px;margin-left:auto;white-space:nowrap;transition:color .25s;animation:up .6s var(--ease) .3s both}
       .nav__mail:hover{color:var(--ink)}
@@ -116,6 +119,14 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         justify-content:center;font-family:var(--mono);font-size:.6875rem;letter-spacing:.08em;text-transform:uppercase;color:var(--mid);pointer-events:none;opacity:0;
         transition:opacity .5s var(--ease);min-height:24px}
       body.ready .hint.on{opacity:1}
+      /* home: sólo el túnel vacío y la leyenda; la barra aparece al entrar */
+      body.home .lab,body.home .dots{opacity:0!important;pointer-events:none}
+      body.home .nav{opacity:0;pointer-events:none}
+      .nav{transition:opacity .6s var(--ease) .35s}
+      body.home .hint.on{opacity:1;transition-delay:1.2s}
+      /* home en horizontal: la leyenda centrada arriba (la columna izquierda todavía está vacía; abajo está BLOPA) */
+      html:not(.port) body.home .hint{left:0!important;right:0!important;top:calc(var(--tb) * .5 + 12px)!important;bottom:auto!important;max-width:none!important;justify-content:center!important;transform:none}
+      html:not(.port) .hint{transition:opacity .5s var(--ease),transform 0s .5s}
       body.in-case .hint{opacity:0!important}
       .hint.swap .hint__t{opacity:0}
       .hint__t{transition:opacity .2s var(--ease)}
@@ -220,9 +231,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
     <h1 class="hero" data-word>BLOPA</h1>
 
     <nav class="nav" aria-label="Contacto">
-      <span class="nav__who">Pablo Vela</span>
+      <button type="button" class="nav__who" data-tohome aria-label="Volver al inicio">blopa</button>
       <button type="button" class="nav__back" data-back>‹ Proyectos</button>
-      <a class="nav__mail" href="mailto:blopave@pm.me">blopave@pm.me ↗</a>
+      <a class="nav__mail" href="mailto:blopave@pm.me"><span class="nav__name">Pablo Vela ·&nbsp;</span>blopave@pm.me ↗</a>
     </nav>
 
     <main>
@@ -318,7 +329,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         const bgScene = new Scene(), bgCam = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
 
         // uniformes compartidos (mismo objeto en todos los materiales)
-        const U = { uAcc: { value: new Vector3(1, 1, 1) }, uT: { value: 0 }, uPow: { value: 0 }, uFlare: { value: 0 } };
+        const U = { uAcc: { value: new Vector3(1, 1, 1) }, uT: { value: 0 }, uPow: { value: 0 }, uFlare: { value: 0 }, uHome: { value: 0 } };
         const VS = `
           varying vec2 vUv; varying float vWY;
           void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vWY = w.y; gl_Position = projectionMatrix * viewMatrix * w; }`;
@@ -338,7 +349,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         const PRE = { transparent: true, depthTest: false, depthWrite: false, blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor };
         const ADD = { transparent: true, depthTest: false, depthWrite: false, blending: AdditiveBlending };
         const CELL_H = `
-          uniform vec3 uAcc, uC; uniform float uT, uPow, uFlare, uR, uS, uLit, uImg, uA, uHas; uniform vec2 uSz, uQ; uniform vec4 uFit; uniform sampler2D uTex;
+          uniform vec3 uAcc, uC; uniform float uHome; uniform float uT, uPow, uFlare, uR, uS, uLit, uImg, uA, uHas; uniform vec2 uSz, uQ; uniform vec4 uFit; uniform sampler2D uTex;
           varying vec2 vUv;`;
 
         // la pantalla: la captura prendida; cuanto más honda, más apagada y más tomada por el humo de su propia luz
@@ -351,7 +362,8 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               float fe = .5 + r * 3.2;
               float d = sdb(p, uSz * .5, 2.5 * uS + .5 + r * 1.5);
               float cov = smoothstep(fe, -fe, d);
-              vec3 c = mix(uC * .04, pic(uTex, vUv * uFit.xy + uFit.zw), uHas * uImg);
+              vec3 empty = mix(uC * .04, vec3(1., .985, .96) * (.66 + .36 * exp(-dot(p / uSz, p / uSz) * 5.)), uHome);
+              vec3 c = mix(empty, pic(uTex, vUv * uFit.xy + uFit.zw), uHas * uImg);
               // el canto del vidrio, apenas en sombra: el contraluz lo recorta
               c *= mix(.7, 1., smoothstep(0., .03, -d / uSz.y));
               // profundidad: los reflejos se apagan hacia siluetas contra el contraluz; el humo les come el contraste
@@ -395,7 +407,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               float fe = uSz.y * (.035 + .05 * uPath + .045 * r) + .8;
               float d = sdb(p, uSz * .5 - fe * .4, fe);
               float cov = smoothstep(fe, -fe, d);
-              vec3 c = mix(uC * .05, pic(uTex, clamp(p / uSz + .5, 0., 1.) * uFit.xy + uFit.zw), uHas * uImg);
+              vec3 c = mix(mix(uC * .05, vec3(1., .985, .96) * .5, uHome), pic(uTex, clamp(p / uSz + .5, 0., 1.) * uFit.xy + uFit.zw), uHas * uImg);
               float k = 1. - exp(-(r * .42 + uPath * .3));
               vec3 haze = mix(uC, vec3(1.), .35) * .2;
               c = mix(c, haze, k * .8) * uDim * uLit;
@@ -591,6 +603,10 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         // S = posición lógica en el túnel (sin límite). La celda j está a profundidad r = j − S; k = round(S) decide el proyecto.
         let S = 0, Sv = 0, St = 0, shownK = 0, cur = -1, shown = false, dragging = false;
         const idx = (k) => (((k - 1) % N) + N) % N;
+        // home: el túnel de espejos vacío, en luz blanca; al entrar avanza una celda y las pantallas se llenan con los proyectos
+        let home = false, pic = 1;
+        const WHITE = [1, 1, 1];
+        const tint = (c) => [0, 1, 2].map((j) => WHITE[j] + (c[j] - WHITE[j]) * pic);
         const accNow = [...ACC[0]], accTo = [...ACC[0]];   // desde el primer cuadro, el contraluz del primer proyecto
         let flareT = -1e9, introT0 = 0, introOn = false, ready = false, inCase = false, caseI = -1;
         const setLabel = (i, quiet) => {
@@ -642,9 +658,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
             c.halo.position.set(cx, cy, 0); c.halo.scale.set(hw, hh, 1);
             for (const m of [c.halo, c.panel]) {
               const u = m.material.uniforms;
-              u.uR.value = r; u.uS.value = g.s; u.uLit.value = ig.lit; u.uImg.value = ig.img; u.uA.value = a;
-              u.uC.value.set(ACC[i][0], ACC[i][1], ACC[i][2]); u.uSz.value.set(g.w, g.h);
-              u.uTex.value = t; u.uHas.value = t ? 1 : 0;
+              u.uR.value = r; u.uS.value = g.s; u.uLit.value = ig.lit; u.uImg.value = ig.img * pic; u.uA.value = a;
+              const cc = tint(ACC[i]); u.uC.value.set(cc[0], cc[1], cc[2]); u.uSz.value.set(g.w, g.h);
+              u.uTex.value = t; u.uHas.value = t && pic > .001 ? 1 : 0;
             }
             c.halo.material.uniforms.uQ.value.set(hw, hh);
           }
@@ -669,10 +685,10 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               const fe = g.h * (.035 + .05 * path + .045 * r) + .8, mg = fe * 3 + 14;
               m.visible = true; m.renderOrder = -r * 10 - 2 - path * .1;
               m.position.set(wx(g.x), wy(g.y), 0); m.scale.set(g.w + 2 * mg, g.h + 2 * mg, 1);
-              u.uR.value = r; u.uS.value = g.s; u.uLit.value = ig.lit; u.uImg.value = ig.img; u.uA.value = 1;
+              u.uR.value = r; u.uS.value = g.s; u.uLit.value = ig.lit; u.uImg.value = ig.img * pic; u.uA.value = 1;
               u.uPath.value = path; u.uDim.value = dim;
-              u.uC.value.set(ACC[pi][0], ACC[pi][1], ACC[pi][2]); u.uSz.value.set(g.w, g.h); u.uQ.value.set(g.w + 2 * mg, g.h + 2 * mg);
-              u.uTex.value = t; u.uHas.value = t ? 1 : 0;
+              const gc = tint(ACC[pi]); u.uC.value.set(gc[0], gc[1], gc[2]); u.uSz.value.set(g.w, g.h); u.uQ.value.set(g.w + 2 * mg, g.h + 2 * mg);
+              u.uTex.value = t; u.uHas.value = t && pic > .001 ? 1 : 0;
             }
           }
           for (let n = gi; n < GN; n++) ghosts[n].visible = false;
@@ -690,7 +706,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               if (Math.abs(St - S) < 1e-4 && Math.abs(Sv) < 1e-3) { S = St; Sv = 0; } }
           }
           const k = Math.round(S);
-          if (k !== shownK) swapTo(k);
+          if (!home && k !== shownK) swapTo(k);
+          pic = reduce ? (home ? 0 : 1) : pic + ((home ? 0 : 1) - pic) * Math.min(1, dt * 2.6);
+          U.uHome.value = 1 - pic;
           // el mouse corre el punto de fuga (desktop)
           mX += (tmX - mX) * Math.min(1, dt * 4); mY += (tmY - mY) * Math.min(1, dt * 4);
           vp.x = L.vx + mX * W * .045; vp.y = L.vy + mY * H * .035;
@@ -699,7 +717,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           for (let j = 0; j < 3; j++) accNow[j] += (accTo[j] - accNow[j]) * Math.min(1, dt * 6);
           U.uAcc.value.set(accNow[0], accNow[1], accNow[2]);
           placeCells(now);
-          canvas.classList.toggle('over', !dragging && insideFront(px, py));
+          canvas.classList.toggle('over', home || (!dragging && insideFront(px, py)));
           renderer.clear(); renderer.render(bgScene, bgCam); renderer.render(scene, cam);
           raf = requestAnimationFrame(frame);
         };
@@ -737,7 +755,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           else kvid.play().catch(() => {});
           document.title = 'blopa — ' + p.name;
         };
-        const syncInert = () => { bandEl.inert = inCase; caseEl.inert = !inCase; cbar.inert = !inCase; caseEl.setAttribute('aria-hidden', inCase ? 'false' : 'true'); };
+        const syncInert = () => { bandEl.inert = inCase || home; caseEl.inert = !inCase; cbar.inert = !inCase; caseEl.setAttribute('aria-hidden', inCase ? 'false' : 'true'); };
         // el case sale de la pantalla: la captura se agranda hasta llenar la caja y el case aparece encima (nunca un color plano)
         const shotFrom = () => { const g = frontRect();
           return { left: (g.x - g.w / 2).toFixed(1) + 'px', top: (g.y - g.h / 2).toFixed(1) + 'px', width: g.w.toFixed(1) + 'px', height: g.h.toFixed(1) + 'px', borderRadius: '3px', filter: 'brightness(1)' }; };
@@ -822,16 +840,31 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           introT0 = Math.min(introT0, performance.now() - INTRO * .8); if (St === 0) St = 1; markReady(); };
         const intro = () => {
           introT0 = performance.now();
+          if (home) {   // el túnel vacío se enciende mientras se acerca; espera al visitante
+            pic = 0; accNow.splice(0, 3, ...WHITE); accTo.splice(0, 3, ...WHITE);
+            if (reduce) { U.uPow.value = 1; St = S = 0; } else { introOn = true; St = 0; S = -.46; Sv = 0; introTs.push(setTimeout(() => { introOn = false; }, 1500)); }
+            syncHint(); return;
+          }
           if (reduce) { U.uPow.value = 1; St = S = 1; swapTo(1, true); markReady(); return; }
           // la caja ya trae el primer proyecto: llega desde un poco más adentro mientras se enciende (≈1,3 s)
           introOn = true; St = 1; S = .54; Sv = 0; swapTo(1, true);
           introTs.push(setTimeout(markReady, 700));
           introTs.push(setTimeout(() => { introOn = false; }, 1500));
         };
-        const step = (d) => { if (inCase) return; endIntro();
+        // entrar: el túnel avanza una celda y las pantallas se llenan con los proyectos
+        const enter = () => { if (!home) return; home = false; introTs.forEach(clearTimeout); introTs = []; introOn = false;
+          introT0 = Math.min(introT0, performance.now() - INTRO); body.classList.remove('home'); syncInert();
+          St = Math.round(S) + 1; if (reduce) { S = St; swapTo(Math.round(S), true); }
+          introTs.push(setTimeout(markReady, reduce ? 0 : 520)); syncHint(); };
+        // volver al home: las pantallas se vacían y quedan prendidas en blanco (el túnel vacío del principio)
+        const goHome = () => { if (home) return; if (inCase) { setURL('', false); doClose(); } else setURL('', false);
+          endIntro(); home = true; body.classList.add('home'); syncInert();
+          accTo.splice(0, 3, ...WHITE); St = Math.round(S); document.title = 'blopa — Pablo Vela'; syncHint(); };
+
+        const step = (d) => { if (home) { enter(); return; } if (inCase) return; endIntro();
           // retarget: a lo sumo una celda por delante de donde está el túnel ahora (no se apilan pasos)
           const ka = Math.round(S); St = clamp(Math.round(St) + d, ka - 1, ka + 1); };
-        const goTo = (i) => { if (inCase) return; endIntro();
+        const goTo = (i) => { if (home) { enter(); return; } if (inCase) return; endIntro();
           if (i === cur && Math.abs(St - S) < .1) { openCase(i); return; }
           let d = (i - idx(Math.round(St)) + N) % N; if (d > N / 2) d -= N; St = Math.round(St) + d; };
 
@@ -849,6 +882,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           if (!port && ev.pointerType === 'mouse' && !reduce) { tmX = ev.clientX / W - .5; tmY = ev.clientY / H - .5; }
           if (!down) return;
           const dx = ev.clientX - down.x, dy = ev.clientY - down.y;
+          if (home) { if (Math.hypot(dx, dy) > 24) { down = null; enter(); } return; }
           if (!down.drag && !down.vy && Math.hypot(dx, dy) > 9) {
             if (Math.abs(dx) >= Math.abs(dy) * .8) { down.drag = true; dragging = true; canvas.classList.add('drag'); endIntro(); down.S0 = S; down.x = ev.clientX; }
             else down.vy = true;
@@ -869,6 +903,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
             if (steps === 0 && (Math.abs(moved) > .16 || Math.abs(fling) > .35)) steps = Math.sign(Math.abs(fling) > .35 ? fling : moved);
             St = k0 + steps; Sv = clamp(-d.v * SENS() * 1000 * .5, -3, 3); return;
           }
+          if (home) { enter(); return; }
           if (d.vy) { if (Math.abs(dy) > 40 && performance.now() - d.t < 700) step(dy < 0 ? 1 : -1); return; }
           if (Math.hypot(dx, dy) < 12 && insideFront(ev.clientX, ev.clientY)) { endIntro(); if (Math.abs(St - S) < .16 && cur >= 0) openCase(cur); }
         };
@@ -884,6 +919,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           const d = Math.sign(wAcc); wAcc = 0; wT = now; step(d);
         }, { passive: true });
 
+        q('[data-tohome]').addEventListener('click', () => goHome());
+        // Escape fuera del case: al home (dentro del case, Escape cierra el case y marca el evento)
+        addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && !ev.defaultPrevented && !inCase && !home) { ev.preventDefault(); goHome(); } });
         addEventListener('keydown', (ev) => {
           const k = ev.key;
           if (inCase) {
@@ -892,6 +930,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
             else if (k === 'ArrowLeft') { ev.preventDefault(); next(-1); }
             return;
           }
+          if (home) { if (['Enter', ' ', 'ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(k)) { ev.preventDefault(); enter(); } return; }
           const fwd = k === 'ArrowDown' || k === 'ArrowRight', back = k === 'ArrowUp' || k === 'ArrowLeft';
           if (fwd || back) { ev.preventDefault(); step(fwd ? 1 : -1); setTimeout(() => { if (document.activeElement && document.activeElement.classList.contains('dot')) slots[cur].focus({ preventScroll: true }); }, 450); }
           else if (k === 'Enter' && document.activeElement === body && cur >= 0) openCase(cur);
@@ -902,6 +941,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         let hintKey = '', swapT = 0;
         const hintFor = () => {
           if (inCase) return null;
+          if (home) return { g: 'tap', t: coarse ? 'Tocá el túnel para ver los proyectos' : 'Hacé clic en el túnel para ver los proyectos' };
           if (port || coarse) return { g: 'h', t: 'Deslizá para cambiar · tocá para abrir' };
           if (cur < 0) return null;
           return { g: 'tap', t: 'Clic para abrir ' + P[cur].name };
@@ -923,7 +963,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           run(true);
           if (i0 >= 0) { U.uPow.value = 1; introT0 = -1e6; St = S = i0 + 1; swapTo(i0 + 1, true); markReady();
             openCase(i0, { instant: true, push: false }); }
-          else intro();
+          else { home = true; body.classList.add('home'); syncInert(); intro(); }
         };
         const fontsOk = document.fonts && document.fonts.load ? document.fonts.load(FONT(100), 'BLOPA') : Promise.resolve();
         Promise.race([fontsOk, new Promise((r) => setTimeout(r, 1500))]).then(start, start);
