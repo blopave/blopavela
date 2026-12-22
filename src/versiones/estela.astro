@@ -322,7 +322,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         const FSRC = `precision highp float;
           uniform vec2 uRes; uniform vec4 uRect; uniform vec2 uO; uniform float uCr;
           uniform sampler2D uTex; uniform float uHas; uniform float uFlow; uniform float uWarp; uniform float uWhite; uniform float uPow;
-          uniform vec3 uAcc; uniform float uStill;
+          uniform vec3 uAcc; uniform float uStill; uniform float uGain;
           float hash(float n){ return fract(sin(n * 12.9898) * 43758.5453); }
           vec3 img(vec2 uv){ uv = clamp(uv, .003, .997); return texture2D(uTex, vec2(uv.x, 1. - uv.y)).rgb * uHas; }
           void main(){
@@ -354,8 +354,10 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               // igual irradia sus colores (el Z de PULZ, el disco de BassLayer) y nunca queda apagado
               vec3 si = img(mix(euv, vec2(.5), .12 + .5 * rn2));
               s = max(s, si * .9);
+              // cada sitio con la misma fuerza de luz: los claros (BeOkey) bajan, los oscuros (BassLayer) suben
+              s *= uGain;
               float lu = dot(s, vec3(.299, .587, .114));
-              s += mix(vec3(lu), uAcc, .75) * .28 * (1. - smoothstep(.05, .45, lu));   // piso de luz con el color del proyecto
+              s += mix(vec3(lu), uAcc, .75) * .28 * max(1., uGain) * (1. - smoothstep(.05, .45, lu));   // piso de luz con el color del proyecto
               s = mix(s, W, uWhite);
               float lk = log(1. + k * 3.);
               // el flujo: pulsos de luz que viajan hacia afuera por cada estela (más rápidos al viajar)
@@ -414,7 +416,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf);
         gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
         const aLoc = gl.getAttribLocation(prog, 'a'); gl.enableVertexAttribArray(aLoc); gl.vertexAttribPointer(aLoc, 2, gl.FLOAT, false, 0, 0);
-        const u = {}; ['uRes', 'uRect', 'uO', 'uCr', 'uTex', 'uHas', 'uFlow', 'uWarp', 'uWhite', 'uPow', 'uAcc', 'uStill'].forEach((n) => { u[n] = gl.getUniformLocation(prog, n); });
+        const u = {}; ['uRes', 'uRect', 'uO', 'uCr', 'uTex', 'uHas', 'uFlow', 'uWarp', 'uWhite', 'uPow', 'uAcc', 'uStill', 'uGain'].forEach((n) => { u[n] = gl.getUniformLocation(prog, n); });
         gl.uniform1i(u.uTex, 0); gl.activeTexture(gl.TEXTURE0);
         const mkTex = () => { const t = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, t);
           gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
@@ -425,8 +427,19 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         // ── texturas: el póster de cada proyecto (teléfono o escritorio, según la vista) y el video vivo del que está en pantalla ──
         let port = false;
         const tex = P.map(() => null);
+        // la fuerza de la luz de cada sitio: cuánta luz tiene su borde (de donde salen las estelas)
+        const GAIN = P.map(() => 1);
+        let gainNow = 1;
+        const edgeGain = (im) => { try {
+          const cv = document.createElement('canvas'); cv.width = 48; cv.height = 30; const x = cv.getContext('2d', { willReadFrequently: true });
+          x.drawImage(im, 0, 0, 48, 30); const d = x.getImageData(0, 0, 48, 30).data; let sum = 0, n = 0;
+          for (let yy = 0; yy < 30; yy++) for (let xx = 0; xx < 48; xx++) {
+            const e = Math.min(xx, 47 - xx, yy, 29 - yy); if (e > 6) continue;
+            const o = (yy * 48 + xx) * 4; sum += (d[o] * .299 + d[o + 1] * .587 + d[o + 2] * .114) / 255; n++; }
+          return clamp(.3 / Math.max(.05, sum / n), .5, 1.7);
+        } catch { return 1; } };
         const loadPosters = () => { P.forEach((p, i) => { const im = new Image(); im.decoding = 'async';
-          im.onload = () => { const t = tex[i] || mkTex(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); tex[i] = t; };
+          im.onload = () => { GAIN[i] = edgeGain(im); const t = tex[i] || mkTex(); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, im); tex[i] = t; };
           im.src = '/img/poster/' + p.slug + (port ? '-m' : '') + '.jpg'; }); };
         const vTex = mkTex();
         // HOME: BLOPA en luz, sobre negro (la ranura del home).
@@ -545,7 +558,8 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           gl.uniform2f(u.uO, mX * Q.w * .5 * DPR, -mY * Q.h * .5 * DPR);
           gl.uniform1f(u.uCr, (port && !hm ? 16 : 5) * scaleNow * DPR);
           gl.uniform1f(u.uFlow, flow); gl.uniform1f(u.uWarp, w); gl.uniform1f(u.uWhite, white); gl.uniform1f(u.uPow, pow);
-          gl.uniform3f(u.uAcc, accNow[0], accNow[1], accNow[2]); gl.uniform1f(u.uStill, reduce ? 1 : 0);
+          gainNow += (GAIN[t] - gainNow) * .12;
+          gl.uniform3f(u.uAcc, accNow[0], accNow[1], accNow[2]); gl.uniform1f(u.uStill, reduce ? 1 : 0); gl.uniform1f(u.uGain, gainNow);
           gl.drawArrays(gl.TRIANGLES, 0, 3);
           if (ready) labEl.style.opacity = String(1 - sstep(.05, .4, w));
         };
