@@ -333,6 +333,7 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         const U = {
           uAcc: { value: new Vector3(1, 1, 1) }, uT: { value: 0 }, uPow: { value: 0 }, uStrobe: { value: 0 },
           uFloor: { value: 0 }, uFall: { value: 200 }, uFlood: { value: 0 }, uB: { value: 1 }, uFace: { value: 1 },
+          uHomeK: { value: 0 }, uP0: { value: new Vector3(1, 1, 1) }, uP1: { value: new Vector3(1, 1, 1) }, uP2: { value: new Vector3(1, 1, 1) },
         };
         const SEG = '36.0';
         const COMMON = `
@@ -376,8 +377,12 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           vertexShader: VS, transparent: true, depthTest: false, depthWrite: false, side: DoubleSide,
           blending: CustomBlending, blendSrc: OneFactor, blendDst: OneMinusSrcAlphaFactor,
           fragmentShader: COMMON + `
-            uniform vec2 uR; uniform float uM, uHas, uFace; uniform sampler2D uTex; uniform vec4 uFit;
+            uniform vec2 uR; uniform float uM, uHas, uFace, uHomeK; uniform sampler2D uTex; uniform vec4 uFit; uniform vec3 uP0, uP1, uP2;
             varying vec2 vUv; varying float vWY; varying vec3 vP;
+            float hn(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+            float vn(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
+              return mix(mix(hn(i), hn(i + vec2(1, 0)), f.x), mix(hn(i + vec2(0, 1)), hn(i + vec2(1, 1)), f.x), f.y); }
+            float fbm(vec2 p){ return vn(p) * .55 + vn(p * 2.1 + 7.3) * .3 + vn(p * 4.3 - 3.1) * .15; }
             float sd(vec2 p){ float k = length(p / uR); vec2 g = p / (uR * uR); return (k - 1.) * k / max(length(g), 1e-5); }
             void main(){
               vec2 p = vP.xy;
@@ -409,8 +414,24 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
               pic *= 1. - .7 * smoothstep(.87, .985, k);
               pic += uAcc * rim * .05;
               pic *= (1. + uStrobe * .35) * smoothstep(.35, .95, uPow);   // primero se prende el aro, después aparece el trabajo
+              // home: el aro vacío guarda un remolino de humo con la luz de los proyectos (cada color gira por su lado)
+              vec3 smoke = vec3(0.);
+              float hk = uHomeK * smoothstep(1., .955, k) * smoothstep(.3, .9, uPow) * smoothstep(.15, .7, uFace);
+              if (hk > .001) {
+                float sw = th + uT * .22 + (1. - k) * 2.6;
+                vec2 sp = vec2(cos(sw), sin(sw)) * k * 2.4;
+                float n = fbm(sp + vec2(uT * .07, -uT * .05));
+                float n2 = fbm(sp * 1.7 - vec2(uT * .11, uT * .04) + n);
+                float an = th - uT * .35 + n * 1.4;
+                float w0 = pow(.5 + .5 * cos(an), 3.), w1 = pow(.5 + .5 * cos(an - 2.094), 3.), w2 = pow(.5 + .5 * cos(an + 2.094), 3.);
+                vec3 pc = (uP0 * w0 + uP1 * w1 + uP2 * w2) / (w0 + w1 + w2 + 1e-4);
+                float dens = smoothstep(.38, .82, n2);
+                float body = (.05 + .7 * pow(k, 3.5)) * dens * dens + .06 * exp(-k * k * 6.) * n;
+                pc = max(mix(vec3(dot(pc, vec3(.333))), pc, 1.6), 0.);   // la gelatina, saturada
+                smoke = mix(pc, vec3(1.), .04 + .22 * pow(dens, 4.)) * body * 1.15 * hk * (1. + uStrobe * .5);
+              }
               float m = mirrorFade(vWY);
-              gl_FragColor = vec4((pic * a + glow) * m, a * m);
+              gl_FragColor = vec4((pic * a + glow + smoke) * m, a * m);
             }`,
         });
 
@@ -637,8 +658,9 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
         let A = 0, Av = 0, At = 0, shownK = 0, cur = -1, shown = false, dragging = false;
         const idx = (k) => (((k - 1) % N) + N) % N;
         // home: el aro vacío en luz blanca (sin gelatina); al entrar gira hasta el primer proyecto y toma su color
-        let home = false;
+        let home = false, homeK = 0;
         const WHITE = [1, 1, 1];
+        [U.uP0, U.uP1, U.uP2].forEach((u, j) => { const c = ACC[j % N]; u.value.set(c[0], c[1], c[2]); });
         const accNow = [...ACC[0]], accTo = [...ACC[0]];   // desde el primer cuadro, la gelatina del primer proyecto
         let strobeT = -1e9, introT0 = 0, introOn = false, ready = false, inCase = false, caseI = -1;
         const setLabel = (i, quiet) => {
@@ -689,6 +711,8 @@ const data = JSON.stringify(orden.map((p) => ({ slug: p.slug, name: p.name, cate
           U.uStrobe.value = st;
           for (let j = 0; j < 3; j++) accNow[j] += (accTo[j] - accNow[j]) * Math.min(1, dt * (st > .3 ? 30 : 9));
           U.uAcc.value.set(accNow[0], accNow[1], accNow[2]);
+          homeK = reduce ? (home ? 1 : 0) : homeK + ((home ? 1 : 0) - homeK) * Math.min(1, dt * (home ? 1.6 : 5));
+          U.uHomeK.value = homeK;
           canvas.classList.toggle('over', home || (!dragging && insideRing(px, py)));
           renderer.clear(); renderer.render(bgScene, bgCam); renderer.render(scene, cam);
           raf = requestAnimationFrame(frame);
