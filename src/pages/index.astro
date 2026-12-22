@@ -318,7 +318,7 @@ const data = JSON.stringify(projects);
       const KIND = { pulz: 'Producto propio', basslayer: 'Producto propio', beokey: 'Encargo' };
 
       const enter = ({ push = true, instant = false } = {}) => { if (entered) return; entered = true; enteredAt = performance.now();
-        body.classList.add('entered'); hooks.enter(instant); if (GL) setBurst(true, instant ? 0 : 380); syncInert(); if (push) nav('proyectos'); };
+        body.classList.add('entered'); hooks.enter(instant); if (GL) setBurst(true, instant ? 0 : 560); syncInert(); if (push) nav('proyectos'); };
       const openCase = (i, { push = true, instant = false, focus = true } = {}) => {
         const p = projects[i]; caseI = i; inCase = true; setBurst(false);
         $('[data-eye]').textContent = p.category + ' · ' + yearOf(p.ended);
@@ -397,6 +397,9 @@ const data = JSON.stringify(projects);
         const bgc = document.createElement('canvas'); bgc.width = 256; bgc.height = 256; const bx = bgc.getContext('2d');
         const bgG = bx.createRadialGradient(64, 40, 0, 64, 40, 300); bgG.addColorStop(0, '#191b23'); bgG.addColorStop(0.45, '#0c0c11'); bgG.addColorStop(1, '#07070a');
         bx.fillStyle = bgG; bx.fillRect(0, 0, 256, 256);
+        // luz de fondo: un aura tenue detrás del anillo, para que los sitios oscuros se recorten (los bordes siguen en --bg)
+        const bgA = bx.createRadialGradient(128, 132, 0, 128, 132, 150); bgA.addColorStop(0, 'rgba(34,37,48,0.85)'); bgA.addColorStop(0.55, 'rgba(24,26,34,0.45)'); bgA.addColorStop(1, 'rgba(12,12,17,0)');
+        bx.fillStyle = bgA; bx.fillRect(0, 0, 256, 256);
         const bgTex = new THREE.CanvasTexture(bgc); bgTex.colorSpace = THREE.SRGBColorSpace; scene.background = bgTex;
         const camera = new THREE.PerspectiveCamera(34, 1, 0.05, 80);
 
@@ -429,6 +432,7 @@ const data = JSON.stringify(projects);
         // uRead=1 leyendo el case: el trabajo queda limpio. uFade: aparece/desaparece, nunca un corte.
         const SCREEN_FRAG = `uniform float uSplit; uniform float uSoft; uniform sampler2D map; uniform float uDim; uniform float uFocus; uniform float uRefl; uniform float uDrum;
           uniform float uRead; uniform float uFade; uniform float uAsp; uniform float uCr; uniform float uNear; uniform float uVid;
+          uniform float uLit; uniform vec3 uLitC;
           varying vec2 vUv; varying float vDist; varying vec3 vNw; varying vec3 vWp;
           ${UVMAP}
           void main(){
@@ -450,6 +454,10 @@ const data = JSON.stringify(projects);
             // three sube el VIDEO sin decodificar sRGB (las imágenes sí): se decodifica acá o el sitio sale lavado
             if(uVid>0.5) c=sRGBTransferEOTF(vec4(c,1.)).rgb;
             c*=uDim;
+            // HAZ: la luz de la gema cae sobre la proyección y la levanta. Ganancia con hombro (el negro sigue negro,
+            // el blanco no se quema; sólo suben medios y oscuros) + un toque del color del haz, más fuerte en el centro
+            if(uLit>0.001){ vec2 cq=(uv-0.5)*vec2(uAsp,1.0); float hot=1.0-0.45*smoothstep(0.0,0.75,length(cq)/max(uAsp,1.0));
+              float g=1.0+2.2*uLit*hot; c=c*g/(1.0+c*(g-1.0)); c+=uLitC*0.035*uLit*hot; }
             vec3 n=normalize(vNw), v=normalize(cameraPosition-vWp), r=reflect(-v,n);
             float deco=1.0-uRead;
             float sh=smoothstep(0.86,0.99,dot(r,${KEYG}));
@@ -512,7 +520,7 @@ const data = JSON.stringify(projects);
           const phi = (i / N) * Math.PI * 2;
           const pivot = new THREE.Group(), rpivot = new THREE.Group(); ring.add(pivot); mirror.add(rpivot);
           const uni = { map: { value: null }, uDim: { value: 0.5 }, uFocus: { value: 0 }, uRefl: { value: 0 }, uDrum: { value: 0 },
-            uRead: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1.6 }, uCr: { value: 0.03 }, uFlat: { value: 0 }, uNear: NEAR, uVid: { value: 0 }, uSplit: { value: 0 }, uSoft: { value: 0 } };
+            uRead: { value: 0 }, uFade: { value: 0 }, uAsp: { value: 1.6 }, uCr: { value: 0.03 }, uFlat: { value: 0 }, uNear: NEAR, uVid: { value: 0 }, uSplit: { value: 0 }, uSoft: { value: 0 }, uLit: { value: 0 }, uLitC: { value: new THREE.Color(p.accent).lerp(new THREE.Color(1, 1, 1), 0.45) } };
           const mesh = new THREE.Mesh(undefined, new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: SCREEN_FRAG, uniforms: uni, side: THREE.BackSide }));
           mesh.userData.i = i; pivot.add(mesh); pickers.push(mesh);
           const puni = { uDrum: uni.uDrum, uFocus: uni.uFocus, uFade: uni.uFade, uRead: uni.uRead, uCr: uni.uCr, uFlat: uni.uFlat, uNear: NEAR, uAcc: { value: new THREE.Color(p.accent) }, uK: { value: new THREE.Vector2(1.6, 1) } };
@@ -573,10 +581,10 @@ const data = JSON.stringify(projects);
 
         // ── piso (anillo): recibe la luz de cada pantalla, el charco de la clave y la SOMBRA de la gema (la ancla) ──
         const floorU = { uSP: { value: [0, 1, 2, 3].map(() => new THREE.Vector2()) }, uSC: { value: [0, 1, 2, 3].map(() => new THREE.Color()) },
-          uGem: { value: new THREE.Vector3() } };
+          uGem: { value: new THREE.Vector3() }, uOp: { value: 1 } };
         const floorMat = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, uniforms: floorU,
           vertexShader: `varying vec2 vW; varying vec2 vP; void main(){ vP=position.xy; vec4 w=modelMatrix*vec4(position,1.); vW=w.xz; gl_Position=projectionMatrix*viewMatrix*w; }`,
-          fragmentShader: `uniform vec2 uSP[4]; uniform vec3 uSC[4]; uniform vec3 uGem; varying vec2 vW; varying vec2 vP;
+          fragmentShader: `uniform vec2 uSP[4]; uniform vec3 uSC[4]; uniform vec3 uGem; uniform float uOp; varying vec2 vW; varying vec2 vP;
             void main(){ float r=length(vP)/${(R + 1.4).toFixed(1)};
               vec3 L=vec3(0.0);
               for(int i=0;i<4;i++){ vec2 dl=vW-uSP[i]; L+=uSC[i]*exp(-dot(dl,dl)*0.32); }
@@ -586,7 +594,7 @@ const data = JSON.stringify(projects);
               float a=0.66*(1.0-smoothstep(0.42,0.98,r));   // el piso se disuelve en la atmósfera (sin disco)
               vec3 c=vec3(0.0021,0.0021,0.003)+L*0.34*(1.0-smoothstep(0.35,0.92,r))+vec3(1.0,0.95,0.88)*keyPool*0.035;
               c*=1.0-0.85*shadow;
-              gl_FragColor=vec4(c, clamp(a+shadow*0.3,0.,1.));
+              gl_FragColor=vec4(c, clamp(a+shadow*0.3,0.,1.)*uOp);
               #include <tonemapping_fragment>
               #include <colorspace_fragment>
             }` });
@@ -725,8 +733,8 @@ const data = JSON.stringify(projects);
         const rotM4 = new THREE.Matrix4();
         let wordReady = false;
         const drawWord = () => { const x = wordCv.getContext('2d'); x.clearRect(0, 0, 1024, 384);
-          x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.letterSpacing = '8px';
-          x.font = '400 300px "Bebas Neue", sans-serif'; x.fillText('BLOPA', 512, 200);
+          x.fillStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.letterSpacing = '10px';
+          x.font = '400 232px "Bebas Neue", sans-serif'; x.fillText('BLOPA', 512, 198);   // más chico que la piedra: se lee entero mientras gira
           wordTex.needsUpdate = true; wordReady = true; };
         if (document.fonts && document.fonts.load) document.fonts.load('400 300px "Bebas Neue"').then(drawWord).catch(drawWord); else drawWord();
 
@@ -909,7 +917,7 @@ const data = JSON.stringify(projects);
         resize(); rot = angleFor(0);
         // cara del icosaedro (0, 1/φ, φ) girada hacia la cámara: atan(1/φ²)
         const FACE_X = Math.atan(1 / (1.61803398875 * 1.61803398875));
-        let gemFree = 0, gemSpin = 0;
+        let gemFree = 0, gemSpin = 0, enterT0 = -1;   // enterT0: cuándo empezó la entrada (coreografía por tiempo, no exponencial)
         const eio = (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2);
         const bez = (out, a, c, b, t) => { const u = 1 - t; return out.set(0, 0, 0).addScaledVector(a, u * u).addScaledVector(c, 2 * u * t).addScaledVector(b, t * t); };
 
@@ -984,7 +992,11 @@ const data = JSON.stringify(projects);
           computePoses();
           const drum = mode === 'drum';
 
-          unfold += ((entered ? 1 : 0) - unfold) * lp(reduce ? 60 : entered ? 1.5 : 2.4);
+          // ENTRADA (home → proyectos), por tiempo: 0–0,22 s la gema CARGA (gira rápido, destella, BLOPA se abre en RGB);
+          // después la cámara se aleja con una curva pareja de 1,3 s y las ventanas salen a mitad de camino. La vuelta sigue igual.
+          if (entered) { if (enterT0 < 0) enterT0 = now; unfold = Math.max(unfold, reduce ? 1 : Math.min(1, (now - enterT0 - 220) / 1300)); }
+          else { enterT0 = -1; unfold += (0 - unfold) * lp(reduce ? 60 : 2.4); }
+          const entT = enterT0 >= 0 ? (now - enterT0) / 1000 : 9;
           const ue = eio(Math.min(1, Math.max(0, unfold)));
 
           // si no hay ninguna ventana afuera, la órbita se acomoda al instante: la elegida sale derecho al frente
@@ -1063,7 +1075,7 @@ const data = JSON.stringify(projects);
             s.rpivot.position.copy(s.pivot.position); s.rpivot.scale.setScalar(ks); s.rpivot.visible = s.pivot.visible;
             s.focus += (lit - s.focus) * lp(4);
             // sólo se muestra el proyecto elegido (hover / toque / click); las demás son paneles de vidrio apagados
-            const dimT = burst ? (bi < 0 ? 0.8 : bi === i ? 1.0 : 0.3) : on ? 1.0 : 0.02;
+            const dimT = burst ? (bi < 0 ? 1.0 : bi === i ? 1.0 : 0.38) : on ? 1.0 : 0.02;
             s.dim += (dimT - s.dim) * lp(4);
             // mobile: al llegar, el teléfono 3D se funde y queda el video del DOM (mismo cuadro, scrolleable)
             let away = 1;
@@ -1073,7 +1085,7 @@ const data = JSON.stringify(projects);
             s.fade += (fadeT - s.fade) * lp(inCase && !on ? 9 : inCase ? 3 : 5);   // en el case las otras se van YA
             s.uni.uDim.value = s.dim; s.uni.uFocus.value = s.focus; s.uni.uFade.value = s.fade; s.uni.uVid.value = s.uni.map.value === s.vtex ? 1 : 0;
             // luz: en reposo se reconoce pero no está en foco; la señalada enfoca y sus canales convergen
-            const rest = bi < 0 ? 0.62 : 0.4;
+            const rest = bi < 0 ? (drum ? 0.8 : 0.88) : 0.4;
             s.uni.uRead.value = burst ? rest + (1 - rest) * s.focus : on ? Math.max(f, s.focus) : 0;
             s.uni.uSplit.value = burst || fz > 0.01 ? (1 - s.focus) * 0.011 * fz : 0;
             s.uni.uSoft.value = fz;
@@ -1083,14 +1095,14 @@ const data = JSON.stringify(projects);
             if (lit && calm) { s.onT += dt; s.offT = 0; } else { s.onT = 0; s.offT += dt; }
             play(s, entered && lit === 1 && (inCase || s.onT > (vit ? 0 : 0.45)));                // debounce: pasar de largo no baja videos
             if (s.avgT) s.avg.lerp(s.avgT, lp(4));
-            floorU.uSP.value[i].set(Math.sin(a) * R * 0.86 * ue, Math.cos(a) * R * 0.86 * ue);
             floorU.uSC.value[i].copy(s.avg).multiplyScalar(s.dim * (0.45 + 0.9 * s.focus) * s.fade);
             // haz y rótulo
             const B = beams[i], sw = (drum ? PW : SW) * ks * ring.scale.x, sh2 = (drum ? PH : SH) * ks * ring.scale.x;
             bC.copy(s.pivot.position).addScaledVector(dirV, ks).multiplyScalar(ring.scale.x).add(ring.position);
+            floorU.uSP.value[i].set(bC.x * 0.86, bC.z * 0.86);
             bR.set(1, 0, 0).applyQuaternion(s.pivot.quaternion); bU.set(0, 1, 0).applyQuaternion(s.pivot.quaternion);
             const bt = burst && !inCase && s.out > 0.5 ? (bi === i ? 1 : bi < 0 ? 0.16 : 0.05) : 0;
-            B.amt += (bt - B.amt) * lp(bt > B.amt ? 5 : 8); B.u.uAmt.value = B.amt * 0.32 * s.fade; B.m.visible = B.amt > 0.004;
+            B.amt += (bt - B.amt) * lp(bt > B.amt ? 5 : 8); B.u.uAmt.value = B.amt * 0.32 * s.fade; const litT = burst && !inCase && s.out > 0.5 ? (bi === i ? 1 : bi < 0 ? (drum ? 0.6 : 0.95) : 0.12) : 0; s.lit = (s.lit || 0) + (litT - (s.lit || 0)) * lp(5); s.uni.uLit.value = s.lit; B.m.visible = B.amt > 0.004;
             if (B.m.visible) { const ga = gem.scale.x * 0.14;
               SGN.forEach(([x, y], k) => { cor[k].copy(bC).addScaledVector(bR, x * sw / 2).addScaledVector(bU, y * sh2 / 2); apx[k].copy(gem.position).addScaledVector(bR, x * ga).addScaledVector(bU, y * ga); });
               for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4, o = k * 18;
@@ -1112,15 +1124,15 @@ const data = JSON.stringify(projects);
           gsel += ((entered && sel ? 1 : 0) - gsel) * lp(reduce ? 60 : sel ? 3.2 : 3.6);
           const ge2 = eio(Math.min(1, Math.max(0, gsel))), gR = THREE.MathUtils.lerp(THREE.MathUtils.lerp(GRI, GR, ge2), GRB, eio(Math.min(1, Math.max(0, gb))));
           tmpV.lerpVectors(GEMI, GEMP, ge2);
-          // estallido: la gema se corre al centro del abanico y se achica (las ventanas son las protagonistas)
-          gb += ((burst ? 1 : 0) - gb) * lp(reduce ? 60 : 3.4); const gbe = eio(Math.min(1, Math.max(0, gb)));
+          // estallido: la gema se corre al centro del abanico y se achica (las ventanas son las protagonistas); al entrar, recién cuando salen las ventanas
+          gb += ((burst && now >= burstAt - 200 ? 1 : 0) - gb) * lp(reduce ? 60 : entT < 2 ? 2.1 : 3.4); const gbe = eio(Math.min(1, Math.max(0, gb)));
           tmpV.lerp(GEMB, gbe);
           gem.position.set(tmpV.x, tmpV.y + (reduce ? 0 : Math.sin(now * 0.0009) * gR * 0.03), tmpV.z); gem.scale.setScalar((gR / 1.26) * gk);
           gemU.uAlpha.value = 1 - THREE.MathUtils.smoothstep(f, 0.25, 0.7);
           // al cargar, la gema nace con una cara de frente (BLOPA entero) y desde el primer cuadro empieza a soltarse: el giro crece de a poco
           if (!reduce) gemFree = Math.min(1, gemFree + dt / 3.5);
           const gfe = Math.sin(gemFree * Math.PI / 2);   // sale enseguida y se asienta en su ritmo sin escalón
-          gemSpin += dt * 0.13 * gfe;
+          gemSpin += dt * 0.13 * gfe + (reduce ? 0 : dt * 5.5 * Math.max(0, Math.sin(Math.PI * Math.min(1, entT / 0.9))));   // la carga: un giro rápido que se frena
           gem.rotation.set(FACE_X + (0.3 + Math.sin(now * 0.00035) * 0.12 - FACE_X) * gfe, gemSpin, Math.sin(now * 0.00027) * 0.08 * gfe);
           const gi = bi >= 0 ? bi : vit ? homeI : fi;
           tmpC.set(projects[gi].accent).lerp(base, 0.55); tint.lerp(tmpC, lp(3));
@@ -1150,13 +1162,18 @@ const data = JSON.stringify(projects);
           gemU.uSiteAsp.value = drum ? PW / PH : 1.6;
           gemU.uMirror.value += ((entered && (sel || bi >= 0 || vit) ? (vit ? 0.86 : 0.72) : 0) - gemU.uMirror.value) * lp(2.5);
           gemU.uWordAmt.value = wordReady ? Math.max(0, 1 - ue * 2.2) : 0;
+          if (!reduce && entT < 0.6) shot = Math.max(shot, Math.sin(Math.PI * entT / 0.6) * 0.85);   // la carga: un golpe de luz antes de soltar
           flash += (shot - flash) * lp(shot > flash ? 30 : 6); gemU.uFlash.value = flash;
           gemU.uBurst.value = Math.sin(Math.PI * Math.min(1, f * 1.3)) * (f > prevF ? 1 : 0.4) + flash * 0.9; prevF = f;
           gemQuad.position.copy(gem.position); gemQuad.quaternion.copy(camera.quaternion); gemQuad.scale.setScalar(gem.scale.x * 2.85);
           gemQuad.visible = f < 0.75;
           floorU.uGem.value.set(gem.position.x, gem.position.z, (1 - f) * ue);
 
-          mirror.visible = floor.visible = !drum && f < 0.5 && ue > 0.01;
+          // mobile (tambor): el piso va justo debajo del teléfono más bajo; sin reflejo espejado (el tambor gira en vertical)
+          if (drum) floor.position.y = ring.position.y - (RD + 0.3) * Math.max(0.001, ue);
+          // mobile: mientras la cámara baja, el piso queda de canto (una raya): aparece recién al final del viaje
+          floorU.uOp.value = drum ? THREE.MathUtils.smoothstep(ue, 0.72, 1) : 1;
+          floor.visible = f < 0.5 && ue > 0.01; mirror.visible = !drum && floor.visible;
           dustMat.opacity = 0.2 * ue * (1 - f);
           if (!reduce) dust.rotation.y += dt * 0.01;
           // reposo (sin input 5 s y sin transiciones): se dibuja un cuadro sí y uno no (~30 fps)
