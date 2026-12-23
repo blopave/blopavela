@@ -542,11 +542,13 @@ const data = JSON.stringify(projects);
           s.src = () => (s.live && v.readyState >= 2 ? v : uni.map.value && uni.map.value.image);
           return s;
         });
+        const st0Of = (s) => { const o = START[s.p.slug]; return !o ? 0 : s.srcMode === 'drum' ? o.m : o.d; };
         const vidURL = (s) => '/video/' + s.p.slug + (mode === 'drum' ? '-m' : coarse ? '-640' : '') + '.mp4';
         const toPoster = (s) => { s.live = false; s.uni.map.value = s.runi.map.value = posterOf(s.p.slug, mode); };
         const play = (s, on) => { if (reduce) return;
           if (on) { if (s.srcMode !== mode) { s.srcMode = mode; toPoster(s); s.v.src = vidURL(s); s.v.preload = 'auto'; }
-            if (s.v.paused) s.v.play().catch(() => {}); }
+            // cada vez que un proyecto se enciende (pasar por él, abrir su case) arranca desde su HOME, nunca a mitad del recorrido
+            if (s.v.paused) { if (s.v.readyState >= 1 && s.v.currentTime > st0Of(s) + 0.05) s.v.currentTime = st0Of(s); s.v.play().catch(() => {}); } }
           else {
             if (!s.v.paused) { s.v.pause(); toPoster(s); }
             // si se fue del foco antes de terminar de bajar, se corta la descarga (pasar por la lista no baja 4 videos)
