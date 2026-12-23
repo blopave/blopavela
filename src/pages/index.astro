@@ -547,10 +547,13 @@ const data = JSON.stringify(projects);
         const toPoster = (s) => { s.live = false; s.uni.map.value = s.runi.map.value = posterOf(s.p.slug, mode); };
         const play = (s, on) => { if (reduce) return;
           if (on) { if (s.srcMode !== mode) { s.srcMode = mode; toPoster(s); s.v.src = vidURL(s); s.v.preload = 'auto'; }
-            // cada vez que un proyecto se enciende (pasar por él, abrir su case) arranca desde su HOME, nunca a mitad del recorrido
-            if (s.v.paused) { if (s.v.readyState >= 1 && s.v.currentTime > st0Of(s) + 0.05) s.v.currentTime = st0Of(s); s.v.play().catch(() => {}); } }
+            // al volver a un proyecto (después de haberse ido de verdad) arranca desde su HOME, nunca a mitad del recorrido.
+            // Los cortes mínimos mientras uno sigue posado (la pantalla se mueve apenas) NO lo reinician: si no, nunca llega a scrollear.
+            if (s.v.paused) { const fuera = s.pausedAt ? performance.now() - s.pausedAt : 0;
+              if (fuera > 1500 && s.v.readyState >= 1 && s.v.currentTime > st0Of(s) + 0.05) s.v.currentTime = st0Of(s);
+              s.v.play().catch(() => {}); } }
           else {
-            if (!s.v.paused) { s.v.pause(); toPoster(s); }
+            if (!s.v.paused) { s.v.pause(); s.pausedAt = performance.now(); toPoster(s); }
             // si se fue del foco antes de terminar de bajar, se corta la descarga (pasar por la lista no baja 4 videos)
             if (s.v.src && s.offT > 1.2) { const b = s.v.buffered, full = b.length && b.end(b.length - 1) >= (s.v.duration || 1e9) - 0.2;
               if (!full) { s.v.removeAttribute('src'); s.v.load(); s.srcMode = ''; } }
