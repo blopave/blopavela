@@ -64,6 +64,7 @@ Se editan en [`src/data/projects.ts`](src/data/projects.ts). Cada uno lleva `slu
 
 | Proyecto      | Estado          |
 | ------------- | --------------- |
+| GONZS Studio  | gonzs.com       |
 | PULZ          | pulz.run        |
 | BassLayer     | basslayer.io    |
 | BeOkey        | beokey.live     |
