@@ -807,7 +807,7 @@ const data = JSON.stringify(projects);
             lastP = p; lastT = now; moved += Math.abs(dp);
             const k = (TAU / N) / spanOf();
             rot += dp * k; vel = vel * 0.6 + (dp * k / (dtt / 1000)) * 0.4; }
-          else if (entered && !inCase && burst) { fanHover = pick(e.clientX, e.clientY);
+          else if (entered && !inCase && burst) { if (e.pointerType === 'mouse') { mIn = true; mX = e.clientX; mY = e.clientY; } fanHover = pick(e.clientX, e.clientY);
             canvas.style.cursor = fanHover >= 0 || onGem(e.clientX, e.clientY) ? 'pointer' : ''; }
           else if (entered && !inCase) canvas.style.cursor = 'pointer';   // vitrina: cualquier clic proyecta
         });
@@ -825,6 +825,9 @@ const data = JSON.stringify(projects);
           el.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse' && burst) fanHover = i; });
           el.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse' && fanHover === i) fanHover = -1; });
           el.addEventListener('click', () => { if (!burst || inCase) return; if (!coarse || i === fanSel) openCase(i); else { fanSel = i; hooks.toFront(i); } }); });
+        // mouse quieto: la pantalla que gira por debajo igual se enciende (se vuelve a mirar en cada cuadro)
+        let mIn = false, mX = 0, mY = 0;
+        canvas.addEventListener('pointerleave', (e) => { if (e.pointerType === 'mouse') mIn = false; });
         canvas.addEventListener('pointerup', upBurst); canvas.addEventListener('pointercancel', () => { bDown = null; });
         const up = (e) => { if (!dragging) return; dragging = false; canvas.classList.remove('drag');
           if (performance.now() - lastT > 90) vel = 0;
@@ -1041,6 +1044,7 @@ const data = JSON.stringify(projects);
             else if (!reduce && bi_prev < 0) orb -= dt * 0.09;                 // gira solo (≈70 s la vuelta); se detiene al señalar
           }
           fanLayout();
+          if (mIn && burst && entered && !inCase && !dragging) { const h = pick(mX, mY); if (h >= 0 || fanHover >= 0) fanHover = h; }
           const bi = burst ? (hoverI >= 0 ? hoverI : fanHover >= 0 ? fanHover : fanSel) : -1;   // proyectando: el que señalás (lista, ventana, flechas, toque)
           const vit = entered && !burst && !inCase; bi_prev = bi;   // vitrina: los sitios ciclan dentro de la gema
           const calm = Math.abs(vel) < 1.2 && !dragging;
